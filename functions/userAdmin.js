@@ -13,7 +13,11 @@ const loginEmailFor = (name) => `${String(name).trim().toLowerCase()
   .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
   .replace(/\s+/g, '.').replace(/[^a-z0-9._-]/g, '')}@haustechnik.local`;
 
-const app = () => (getApps().length ? getApp() : initializeApp());
+// In Cloud Functions v2 kann getApps().length > 0 sein, obwohl kein Default-App existiert.
+// Deshalb: Initialisierung auf Modulebene mit Fallback.
+let _adminApp;
+try { _adminApp = getApp(); } catch { _adminApp = initializeApp(); }
+const app = () => _adminApp;
 
 /**
  * Benutzerverwaltung für Admins (Passwörter kann ein Browser nicht für andere setzen).
