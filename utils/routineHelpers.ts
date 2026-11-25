@@ -492,16 +492,15 @@ export function routineDayStatus(
 /** Anzahl Tage, die eine monatliche/jährliche Aufgabe nach dem Fälligkeitstag noch abklickbar ist. */
 export function getRoutineWindowDays(schedule: RoutineSchedule & { recurrence?: any }): number {
   const rec: any = (schedule as any).recurrence;
-  if (!rec) return 1;
+  if (!rec) return 2;
   if (rec.type === 'monthly' || rec.type === 'yearly') return 7;
-  return 1;
+  return 2; // täglich/wöchentlich: Vortag noch nachträglich abhakbar
 }
 
 /**
- * Für Aufgaben mit Mehrtagefenster (monatlich/jährlich): Sucht den jüngsten Fälligkeitstag
- * innerhalb des Fensters [today-6 … today-1], der noch nicht abgehakt ist.
- * Gibt null zurück, wenn heute der Fälligkeitstag ist (normaler due-Pfad) oder kein offener
- * Termin im Fenster liegt.
+ * Sucht den jüngsten Fälligkeitstag innerhalb des Nachholefensters [today-(n-1) … today-1],
+ * der noch nicht abgehakt ist. Gibt null zurück, wenn heute der Fälligkeitstag ist
+ * (normaler due-Pfad) oder kein offener Termin im Fenster liegt.
  */
 export function findWindowDueDate(
   schedule: RoutineSchedule & { recurrence?: any; startDate?: string | null },
