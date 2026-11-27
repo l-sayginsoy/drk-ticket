@@ -266,6 +266,8 @@ export default function RoutineSchedulesView(props: RoutineSchedulesViewProps) {
     /** Vergessener Termin (gleiche Regel wie der rote Warnblock) */
     missedDue: string | null;
     windowDate: string | null;
+    /** Nachholtermin: gestern war fällig und unerledigt, aber heute ist ebenfalls Fälligkeitstag */
+    retroDue: string | null;
     dueToday: boolean;
     sortKey: number;
   }
@@ -284,11 +286,13 @@ export default function RoutineSchedulesView(props: RoutineSchedulesViewProps) {
       if (!s.enabled) {
         const nxt = nextDueDateFrom(s, today, rpHolidaySet);
         const assigneeName = getRoutineAssigneeDisplayName(s, pool, nxt || todayYmd, rpHolidaySet);
-        return { schedule: s, pool, assigneeName, assigneeDate: nxt || todayYmd, subtasks, status: 'disabled', activeDueDate: null, isDone: false, nextDate: nxt, daysUntil: daysFromToday(nxt), currentDue: null, missedDue: null, windowDate: null, dueToday: false, sortKey: 9999 };
+        return { schedule: s, pool, assigneeName, assigneeDate: nxt || todayYmd, subtasks, status: 'disabled', activeDueDate: null, isDone: false, nextDate: nxt, daysUntil: daysFromToday(nxt), currentDue: null, missedDue: null, windowDate: null, retroDue: null, dueToday: false, sortKey: 9999 };
       }
 
       const dueToday = isRoutineDueOnCalendarDay(s, today, rpHolidaySet);
       const windowDate = !dueToday ? findWindowDueDate(s, todayYmd, completions, rpHolidaySet) : null;
+      // Wenn heute ebenfalls fällig: gestern trotzdem suchen (Vortag nachholen)
+      const retroDue = dueToday ? findWindowDueDate(s, todayYmd, completions, rpHolidaySet) : null;
       const missedDue = getMissedDueDate(s, todayYmd, completions, rpHolidaySet, acknowledgedSet);
       const openDue = dueToday ? todayYmd : windowDate;
       const isDone = openDue ? routineDayStatus(s, openDue, completions).complete : false;
@@ -321,7 +325,7 @@ export default function RoutineSchedulesView(props: RoutineSchedulesViewProps) {
       const assigneeName = getRoutineAssigneeDisplayName(s, pool, assigneeDate, rpHolidaySet);
       const currentDue = missedDue ?? lastDueDateUpTo(s, today, rpHolidaySet);
 
-      return { schedule: s, pool, assigneeName, assigneeDate, subtasks, status, activeDueDate, isDone, nextDate, daysUntil, currentDue, missedDue, windowDate: windowDate ?? null, dueToday, sortKey };
+      return { schedule: s, pool, assigneeName, assigneeDate, subtasks, status, activeDueDate, isDone, nextDate, daysUntil, currentDue, missedDue, windowDate: windowDate ?? null, retroDue: retroDue ?? null, dueToday, sortKey };
     }).sort((a, b) => a.sortKey - b.sortKey);
   }, [visible, completions, todayYmd, rpHolidaySet, users, acknowledgedSet]);
 
@@ -473,7 +477,7 @@ export default function RoutineSchedulesView(props: RoutineSchedulesViewProps) {
           </div>
           <div className="rs2-list">
             {rows.map(row => {
-              const { schedule: s, pool, assigneeName, assigneeDate, subtasks, status, activeDueDate, isDone, nextDate, daysUntil, currentDue, missedDue, windowDate, dueToday } = row;
+              const { schedule: s, pool, assigneeName, assigneeDate, subtasks, status, activeDueDate, isDone, nextDate, daysUntil, currentDue, missedDue, windowDate, retroDue, dueToday } = row;
               const meta = statusMeta[status];
               const avatarColor = nameToColor(assigneeName);
               const poolLabel = pool.length > 1 ? pool.map(n => displayNameShort(n)).join(' · ') : null;
@@ -481,6 +485,7 @@ export default function RoutineSchedulesView(props: RoutineSchedulesViewProps) {
               const canUndo = isDone && !!activeDueDate && (userRole === Role.Admin || userRole === s.targetRole);
               const completion = activeDueDate ? (completions || []).find(c => c.scheduleId === s.id && c.date === activeDueDate && !c.subtaskId) : undefined;
               const subStatus = subtasks.length > 0 && activeDueDate ? routineDayStatus(s, activeDueDate, completions) : null;
+              const canRetro = !!retroDue && (userRole === Role.Admin || userRole === s.targetRole) && !routineDayStatus(s, retroDue, completions).complete;
 
               return (
                 <div key={s.id} className="rs2-row" style={{ borderLeftColor: meta.color, opacity: status === 'disabled' ? 0.5 : 1 }}>
@@ -709,6 +714,25 @@ export default function RoutineSchedulesView(props: RoutineSchedulesViewProps) {
                       <span style={{ color: 'var(--text-muted)', fontSize: 20, fontWeight: 200, lineHeight: 1 }}>—</span>
                     )}
                   </div>
+
+                  {/* Vortag nachholen – wenn heute Fälligkeitstag IST und gestern vergessen wurde */}
+                  {canRetro && (
+                    <div style={{ padding: '0 8px 10px', display: 'flex', justifyContent: 'center' }}>
+                      <button type="button"
+                        title={`${formatDe(retroDue!)} nachträglich abhaken`}
+                        style={{ fontSize: 11, fontWeight: 600, color: '#D97706', background: 'none', border: '1.5px solid #D97706', borderRadius: 20, padding: '2px 9px', cursor: 'pointer', fontFamily: 'inherit', lineHeight: 1.4 }}
+                        onClick={() => {
+                          if (subtasks.length > 0) {
+                            setSubPop({ schedId: s.id, activeDate: retroDue! });
+                          } else {
+                            setCompleteModal({ schedId: s.id, forDate: retroDue! });
+                            setCompleteComment('');
+                          }
+                        }}>
+                        + {formatDe(retroDue!)}
+                      </button>
+                    </div>
+                  )}
 
                   {/* Col 6: Edit */}
                   <div style={{ padding: '12px 8px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
