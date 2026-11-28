@@ -489,12 +489,18 @@ export function routineDayStatus(
   return { done, total: subtasks.length, complete: done === subtasks.length, anyDone: done > 0, doneSubtaskIds };
 }
 
-/** Anzahl Tage, die eine monatliche/jährliche Aufgabe nach dem Fälligkeitstag noch abklickbar ist. */
+/**
+ * Anzahl Tage, die eine Aufgabe nach dem Fälligkeitstag als „offen" gilt, bevor sie als vergessen zählt.
+ * Täglich/wöchentlich: 1 → schon am Folgetag Warnblock „vergessen" (Nutzer-Wunsch 28.11.2026,
+ * NICHT wieder auf 2 stellen). Nachträglich abhaken geht trotzdem: über die rote „Vergessen"-Zeile
+ * bzw. den orangen „+ TT.MM."-Knopf; der Haken auf den vergessenen Tag lässt die Warnung verschwinden.
+ * Monatlich/jährlich: 7 Tage Fenster.
+ */
 export function getRoutineWindowDays(schedule: RoutineSchedule & { recurrence?: any }): number {
   const rec: any = (schedule as any).recurrence;
-  if (!rec) return 2;
+  if (!rec) return 1;
   if (rec.type === 'monthly' || rec.type === 'yearly') return 7;
-  return 2; // täglich/wöchentlich: Vortag noch nachträglich abhakbar
+  return 1;
 }
 
 /**

@@ -35,6 +35,12 @@ Serienaufträge (Routinen) · Brevo-E-Mails · Stale-Erinnerungen · **Interner 
 
 ## Zuletzt abgeschlossen
 
+### Session 28.11.2026 – Serienaufträge: „vergessen" ab dem Folgetag, Nachtragen trotzdem möglich
+- Warnblock „vergessen" erscheint wieder **direkt am nächsten Tag** (`getRoutineWindowDays` täglich/wöchentlich = 1).
+  Nachtragen („gestern erledigt") geht über die rote Vergessen-Zeile bzw. den orangen „+ TT.MM."-Knopf
+  (`retroDue = missedDue`); Haken auf den vergessenen Tag → Warnung weg.
+  > **NICHT wieder** das Fenster auf 2 Tage stellen, um Nachtragen zu ermöglichen – das verzögert die Warnung.
+
 ### Session 12.11.2026 (2) – Portal-Eingangsseite: alter Look bleibt
 - Ein modernisierter Entwurf (abgerundetes Band, lucide-Symbole, neue Farben) war kurz live und wurde auf
   Nutzerwunsch zurückgenommen: **alte Symbole und Farben gefallen besser.** Geblieben sind nur das kleinere

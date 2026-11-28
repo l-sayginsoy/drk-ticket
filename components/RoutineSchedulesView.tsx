@@ -266,7 +266,7 @@ export default function RoutineSchedulesView(props: RoutineSchedulesViewProps) {
     /** Vergessener Termin (gleiche Regel wie der rote Warnblock) */
     missedDue: string | null;
     windowDate: string | null;
-    /** Nachholtermin: gestern war fällig und unerledigt, aber heute ist ebenfalls Fälligkeitstag */
+    /** Nachholtermin: letzter Termin vergessen (= missedDue), heute ist ebenfalls Fälligkeitstag */
     retroDue: string | null;
     dueToday: boolean;
     sortKey: number;
@@ -291,9 +291,10 @@ export default function RoutineSchedulesView(props: RoutineSchedulesViewProps) {
 
       const dueToday = isRoutineDueOnCalendarDay(s, today, rpHolidaySet);
       const windowDate = !dueToday ? findWindowDueDate(s, todayYmd, completions, rpHolidaySet) : null;
-      // Wenn heute ebenfalls fällig: gestern trotzdem suchen (Vortag nachholen)
-      const retroDue = dueToday ? findWindowDueDate(s, todayYmd, completions, rpHolidaySet) : null;
       const missedDue = getMissedDueDate(s, todayYmd, completions, rpHolidaySet, acknowledgedSet);
+      // Heute ebenfalls fällig, aber der letzte Termin wurde vergessen → orangen „+ TT.MM."-Knopf zum
+      // Nachtragen anbieten. Die Warnung „vergessen" steht trotzdem schon (gleiche Regel wie Warnblock).
+      const retroDue = dueToday ? missedDue : null;
       const openDue = dueToday ? todayYmd : windowDate;
       const isDone = openDue ? routineDayStatus(s, openDue, completions).complete : false;
       const isOverdue = !openDue && !!missedDue;

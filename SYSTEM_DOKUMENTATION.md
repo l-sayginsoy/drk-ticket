@@ -1097,3 +1097,10 @@ Ein Ticket kann **zurückgestellt** werden (Status `Zurückgestellt`), wenn es v
 ### 18.11.2026 – Vorbereitung: echte Anmeldung statt Klartext-Passwörter (seit 18.11.2026 live, Regeln geschlossen)
 
 - Befund: Benutzerliste mit Klartext-Passwörtern, alle Tickets und `app_data` ohne Anmeldung les-/schreibbar. Vorbereitet (nichts ausgerollt): Firebase-Auth-Anmeldung, neue Regeln `firestore.sicher.rules`, `app_data/portal-public` fürs Melder-Portal, Übernahme von Portal-Meldungen durch Mitarbeiter-Browser (`portalIntakePending`, `processPortalIntake` in `App.tsx`), Cloud Function `adminManageUser`, Migrations-/Backup-/Prüfskripte unter `scripts/`, 36 Regeltests (`npm run test:rules`). Alles Weitere, Ausrollen und offene Fragen: `SICHERHEIT_UMBAU.md`.
+
+### 28.11.2026 – Serienaufträge: „vergessen" wieder ab dem Folgetag, Nachtragen bleibt möglich
+
+- Rückblick: Am 25.11. wurde das Abhak-Fenster für tägliche/wöchentliche Aufträge von 1 auf 2 Tage gestellt (`getRoutineWindowDays`), damit der Vortag nachgetragen werden kann. Nebenwirkung: Der rote Warnblock „vergessen" erschien erst am übernächsten Tag. Am 27.11. kam der orange Knopf „+ TT.MM." dazu (Vortag nachtragen, wenn heute wieder fällig).
+- Nutzer-Wunsch: Vergessen ist vergessen. Die Warnung muss **direkt am nächsten Tag** stehen (sie ist das Signal für die Leute), der Techniker soll den Termin aber trotzdem nachträglich als „gestern erledigt" abhaken können.
+- Neu: `getRoutineWindowDays` wieder 1 Tag für täglich/wöchentlich (monatlich/jährlich unverändert 7). Nachtragen läuft über den vergessenen Termin selbst: Ist heute kein Fälligkeitstag, ist die rote „Vergessen"-Zeile abhakbar (wie bisher); ist heute wieder fällig, erscheint der orange Knopf „+ TT.MM." jetzt für genau den vergessenen Termin (`retroDue = missedDue` in `RoutineSchedulesView.tsx`). Der Haken wird auf den vergessenen Tag gebucht, danach verschwindet die Warnung (`getMissedDueDate`).
+- **NICHT wieder** das Fenster auf 2 Tage stellen, um Nachtragen zu ermöglichen – das verzögert die Warnung.
