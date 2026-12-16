@@ -11,9 +11,14 @@ interface Props {
   onActiveChange?: (active: boolean) => void;
   /** Aufnahme beendet, letzter Text ist angekommen */
   onFinish?: (text: string) => void;
+  /** Sprechpause: Text ist vollständig erkannt, die Aufnahme läuft weiter */
+  onPause?: (text: string) => void;
   /** Mikrofon gesperrt oder Erkennung nicht erreichbar. Ist der Handler gesetzt, endet die Aufnahme dann. */
   onError?: (reason: string) => void;
 }
+
+/** So lange nichts Neues kommt, gilt es als Sprechpause */
+const PAUSE_MS = 600;
 
 const SpeechRecognition =
   typeof window !== 'undefined'
@@ -35,11 +40,13 @@ function applyPunctuation(text: string): string {
     .trim();
 }
 
-export default function MicButton({ value, onChange, lang = 'de-DE', title = 'Spracheingabe', disabled = false, gross = false, onActiveChange, onFinish, onError }: Props) {
+export default function MicButton({ value, onChange, lang = 'de-DE', title = 'Spracheingabe', disabled = false, gross = false, onActiveChange, onFinish, onPause, onError }: Props) {
   const [active, setActiveState] = useState(false);
   // Immer die aktuellen Handler aufrufen, auch aus einer länger laufenden Aufnahme heraus
-  const handlers = useRef({ onActiveChange, onFinish, onError });
-  handlers.current = { onActiveChange, onFinish, onError };
+  const handlers = useRef({ onActiveChange, onFinish, onPause, onError });
+  handlers.current = { onActiveChange, onFinish, onPause, onError };
+  const pauseTimer = useRef<number | undefined>(undefined);
+  const inPause = useRef(false);
   const setActive = useCallback((a: boolean) => { setActiveState(a); handlers.current.onActiveChange?.(a); }, []);
   const lastTextRef = useRef('');
   const recRef = useRef<any>(null);
@@ -51,6 +58,7 @@ export default function MicButton({ value, onChange, lang = 'de-DE', title = 'Sp
 
   // Formular verlassen: Mikrofon aus, kein Neustart
   useEffect(() => () => {
+    window.clearTimeout(pauseTimer.current);
     activeRef.current = false;
     if (recRef.current) { recRef.current.onend = null; recRef.current.onresult = null; recRef.current.abort?.(); }
   }, []);
@@ -83,11 +91,21 @@ export default function MicButton({ value, onChange, lang = 'de-DE', title = 'Sp
       const confirmed = [baseRef.current, finalRef.current].filter(Boolean).join(' ');
       const display = interim ? [confirmed, interim].filter(Boolean).join(' ') : confirmed;
       lastTextRef.current = display;
+      if (activeRef.current) window.clearTimeout(pauseTimer.current);
+      inPause.current = false;
+      if (activeRef.current && !interim && handlers.current.onPause) {
+        pauseTimer.current = window.setTimeout(() => {
+          if (!activeRef.current) return;
+          inPause.current = true;
+          handlers.current.onPause?.(display);
+        }, PAUSE_MS);
+      }
       onChange(display);
     };
 
     rec.onend = () => {
       if (!activeRef.current) {
+        window.clearTimeout(pauseTimer.current);
         setActive(false);
         handlers.current.onFinish?.(lastTextRef.current);
         return;
@@ -119,19 +137,39 @@ export default function MicButton({ value, onChange, lang = 'de-DE', title = 'Sp
   const toggle = useCallback(() => {
     if (activeRef.current) {
       activeRef.current = false;
+      window.clearTimeout(pauseTimer.current);
+      if (inPause.current && recRef.current && handlers.current.onFinish) {
+        // In der Sprechpause ist alles erkannt: nicht erst auf das Ende der Aufnahme warten
+        recRef.current.onend = null;
+        recRef.current.onresult = null;
+        recRef.current.stop();
+        setActive(false);
+        handlers.current.onFinish(lastTextRef.current);
+        return;
+      }
       // Mit onFinish erst nach dem letzten Ergebnis umschalten (onend), sonst sofort
       if (!handlers.current.onFinish) setActive(false);
-      recRef.current?.stop();
+      const rec = recRef.current;
+      rec?.stop();
+      // Meldet der Browser das Ende nicht (kurz vor einem Neustart, manche iPhones), selbst abschließen
+      if (handlers.current.onFinish) pauseTimer.current = window.setTimeout(() => {
+        if (!rec?.onend) return;
+        rec.onend();
+        rec.onend = null;
+        rec.onresult = null;
+      }, 1500);
       return;
     }
+    if (active) return; // Aufnahme schließt gerade ab (Doppeltipp)
     // Aktuellen Feldinhalt als Basis merken
     baseRef.current = value;
     finalRef.current = '';
     lastTextRef.current = value;
+    inPause.current = false;
     activeRef.current = true;
     setActive(true);
     startRec();
-  }, [value, startRec, setActive]);
+  }, [active, value, startRec, setActive]);
 
   if (!SpeechRecognition) return null;
 

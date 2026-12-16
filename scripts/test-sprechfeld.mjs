@@ -94,9 +94,11 @@ for (const text of ['', 'abc', 'x'.repeat(2001), { a: 1 }, undefined]) {
   check(`Eingabe abgelehnt (${typeof text} ${text?.length ?? ''})`, !r.ok && r.status === 'INVALID_ARGUMENT', r.status);
 }
 check('abgelehnte Eingaben kosten nichts', anfragen.length === vorher);
-await writeDoc(tag, { total: 299 }, null);
+await writeDoc(tag, { total: 599 }, null);
+r = await call({ aufwaermen: true });
+check('Aufwärmen geht und fragt die KI nicht', r.ok && anfragen.length === vorher, r.status);
 const viele = await Promise.all([1, 2, 3, 4].map(() => call({ text: SATZ })));
-check('Tagesgrenze 300 hält auch bei gleichzeitigen Aufrufen', viele.filter((x) => x.ok).length === 1 && anfragen.length === vorher + 1, viele.map((x) => x.status || 'ok').join(','));
+check('Tagesgrenze 600 hält auch bei gleichzeitigen Aufrufen', viele.filter((x) => x.ok).length === 1 && anfragen.length === vorher + 1, viele.map((x) => x.status || 'ok').join(','));
 await writeDoc(tag, { total: 0 }, null);
 
 // ---------- 2) Portal im Browser ----------
@@ -108,14 +110,14 @@ const BEKANNT = [
   { reporter: 'Bernd Beispiel', reporter_email: 'bernd@example.org' },
 ];
 /** Seite mit nachgebauter Spracherkennung: start() liefert `satz`, stop() beendet wie der Browser über onend. */
-const seite = async ({ viewport, satz = SATZ, bekannt = [], mikrofon = 'ok' }) => {
+const seite = async ({ viewport, satz = SATZ, bekannt = [], mikrofon = 'ok', pause = false }) => {
   const ctx = await browser.createBrowserContext();
   const p = await ctx.newPage();
   await p.setViewport(viewport);
   p.fehler = [];
   p.on('pageerror', (e) => p.fehler.push(e.message));
   p.on('dialog', (d) => d.accept());
-  await p.evaluateOnNewDocument((satz, bekannt, mikrofon) => {
+  await p.evaluateOnNewDocument((satz, bekannt, mikrofon, pause) => {
     localStorage.setItem('facility-management-reporter-profile', JSON.stringify(bekannt));
     window.__satz = satz; window.__laeuft = 0;
     class Erkennung {
@@ -124,15 +126,16 @@ const seite = async ({ viewport, satz = SATZ, bekannt = [], mikrofon = 'ok' }) =
         if (mikrofon !== 'ok') { setTimeout(() => { this.onerror?.({ error: mikrofon }); this.ende(); }, 20); return; }
         const teile = window.__satz.split(' ');
         const erg = (t, isFinal) => ({ resultIndex: 0, results: [Object.assign([{ transcript: t }], { isFinal })] });
+        if (pause) { setTimeout(() => this.onresult?.(erg(window.__satz, true)), 20); return; } // alles erkannt, Person macht Pause
         setTimeout(() => this.onresult?.(erg(teile.slice(0, 3).join(' '), false)), 20);
         this.rest = () => this.onresult?.(erg(window.__satz, true)); // letztes Ergebnis kommt erst NACH stop()
       }
       ende() { window.__laeuft--; this.onend?.(); }
-      stop() { setTimeout(() => { this.rest?.(); this.ende(); }, 50); }
+      stop() { if (pause) { setTimeout(() => this.ende(), 3000); return; } setTimeout(() => { this.rest?.(); this.ende(); }, 50); }
       abort() { window.__laeuft--; }
     }
     window.SpeechRecognition = window.webkitSpeechRecognition = mikrofon === 'fehlt' ? undefined : Erkennung;
-  }, satz, bekannt, mikrofon);
+  }, satz, bekannt, mikrofon, pause);
   await p.goto(URL_, { waitUntil: 'networkidle2' });
   await klick(p, 'Meldung erfassen');
   await p.waitForSelector('#sprechfeld-text');
@@ -213,6 +216,16 @@ await klick(p, 'Formular ausfüllen'); await warte(1500);
 w = await werte(p);
 check('Korrektur von Hand bleibt, Rest wird erneuert', w.title === 'Lampe defekt dringend' && w.description === 'Neu beschrieben.' && w.reporter === GUT.name, JSON.stringify(w));
 
+// Auswertung schon in der Sprechpause
+await p.browserContext().close();
+p = await seite({ viewport: HANDY, pause: true });
+ki = GUT; vorher = anfragen.length;
+await klick(p, 'Jetzt sprechen'); await warte(1500);
+check('Sprechpause: Auswertung läuft schon, Formular noch unverändert', anfragen.length === vorher + 1 && (await werte(p)).title === '');
+const t0 = Date.now();
+await klick(p, 'Fertig gesprochen'); await hat(p, 'Bitte kurz prüfen');
+check('„Fertig gesprochen“ → sofort ausgefüllt ohne zweite Auswertung', Date.now() - t0 < 600 && anfragen.length === vorher + 1 && (await werte(p)).title === GUT.betreff, `${Date.now() - t0} ms`);
+
 // ohne Namen kein Absenden
 await p.browserContext().close();
 p = await seite({ viewport: PC });
@@ -239,6 +252,14 @@ await klick(p, 'Meldung senden');
 check('KI-Ausfall: Formular von Hand voll benutzbar', await hat(p, 'Meldung erfolgreich gesendet'));
 angelegt.push(await p.$eval('.success-ticket-id', (e) => e.textContent));
 modus = 'ok';
+
+// Browser meldet das Ende der Aufnahme nicht
+await p.browserContext().close();
+p = await seite({ viewport: PC });
+ki = GUT;
+await p.evaluate(() => { window.SpeechRecognition.prototype.stop = function () { this.rest?.(); }; });
+await sprich(p);
+check('Browser meldet kein Aufnahme-Ende: Feld hängt nicht', await hat(p, 'Bitte kurz prüfen') && (await werte(p)).title === GUT.betreff);
 
 // Mikrofon gesperrt / Browser ohne Spracherkennung / Formular während der Aufnahme verlassen
 for (const m of ['not-allowed', 'network']) {

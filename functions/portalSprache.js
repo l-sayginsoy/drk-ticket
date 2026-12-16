@@ -9,7 +9,7 @@ const { applicationDefault } = require('firebase-admin/app');
 
 const MODELL = 'gemini-3.1-flash-lite';
 const MAX_ZEICHEN = 2000;
-const MAX_PRO_TAG = 300;
+const MAX_PRO_TAG = 600; // je Meldung meist 1 bis 2 Auswertungen, weil schon in der Sprechpause ausgewertet wird
 const KI_TIMEOUT_MS = 12000;
 
 // Im lokalen Emulator NIE die echte KI: dort geht alles an die Attrappe aus scripts/test-sprechfeld.mjs.
@@ -37,8 +37,22 @@ Felder:
 - beschreibung: was kaputt ist oder gebraucht wird in ganzen Sätzen, ohne Begrüßung und ohne den Namen der meldenden Person. Alle genannten Einzelheiten behalten, auch Dringlichkeit, und nichts dazu erfinden.
 Was nicht gesagt wurde, bleibt leer. Antworte auf Deutsch.`;
 
+// Zugang und Standorte merken, solange die Instanz lebt (spart bei jeder Auswertung Wartezeit)
+let zugang;
+const holeToken = async () => (EMULATOR ? 'attrappe' : (await (zugang ??= applicationDefault()).getAccessToken()).access_token);
+
+const ORTE_MS = EMULATOR ? 0 : 5 * 60 * 1000;
+let orteMerker = { bis: 0, orte: [] };
+const holeOrte = async (db) => {
+  if (Date.now() >= orteMerker.bis) {
+    const liste = (await db().doc('app_data/portal-public').get()).data()?.value?.locations || [];
+    orteMerker = { bis: Date.now() + ORTE_MS, orte: liste.filter((o) => typeof o === 'string' && o) };
+  }
+  return orteMerker.orte;
+};
+
 const frageKi = async (text, orte) => {
-  const token = EMULATOR ? 'attrappe' : (await applicationDefault().getAccessToken()).access_token;
+  const token = await holeToken();
   const projekt = process.env.GCLOUD_PROJECT || process.env.GOOGLE_CLOUD_PROJECT;
   const feld = { type: 'STRING' };
   const res = await fetch(`${KI_HOST}/v1/projects/${projekt}/locations/eu/publishers/google/models/${MODELL}:generateContent`, {
@@ -108,16 +122,23 @@ const zaehleTag = (db) => {
   });
 };
 
-/** Aufruf: { text } → { name, standort, stelle, betreff, beschreibung } */
+/** Aufruf: { aufwaermen: true } → null (weckt nur den Server, kostet keine Auswertung)
+ *  Aufruf: { text } → { name, standort, stelle, betreff, beschreibung } */
 exports.portalSpracheAuswerten = (db) => onCall(
   { region: 'europe-west3', cors: true, timeoutSeconds: 30, maxInstances: 3 },
   async (request) => {
+    if (request.data?.aufwaermen === true) {
+      await Promise.all([holeToken(), holeOrte(db)]).catch((err) => console.error(`KI-Sprechfeld: Aufwärmen fehlgeschlagen (${err?.message})`));
+      return null;
+    }
     const roh = request.data?.text;
     const text = typeof roh === 'string' ? roh.trim() : '';
     if (text.length < 5 || text.length > MAX_ZEICHEN) throw new HttpsError('invalid-argument', 'Text fehlt oder ist zu lang.');
+    const orteLaden = holeOrte(db);
+    orteLaden.catch(() => {}); // wird unten ausgewertet
     await zaehleTag(db);
     try {
-      const orte = ((await db().doc('app_data/portal-public').get()).data()?.value?.locations || []).filter((o) => typeof o === 'string' && o);
+      const orte = await orteLaden;
       return pruefe(await frageKi(text, orte), text, orte);
     } catch (err) {
       console.error(`KI-Sprechfeld: Auswertung fehlgeschlagen (${err?.name}: ${err?.message})`);

@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { httpsCallable } from 'firebase/functions';
 import { functions } from '../firebase';
 import MicButton from './MicButton';
@@ -15,7 +15,10 @@ interface Props {
   angaben: { label: string; wert: string; feldId: string }[];
 }
 
-const auswerten = httpsCallable<{ text: string }, SprachVorschlag>(functions, 'portalSpracheAuswerten', { timeout: 20000 });
+const auswerten = httpsCallable<{ text: string } | { aufwaermen: true }, SprachVorschlag>(functions, 'portalSpracheAuswerten', { timeout: 20000 });
+
+/** Höchstens so oft wird je Aufnahme schon in einer Sprechpause ausgewertet (Tagesgrenze schonen) */
+const MAX_VORAB = 3;
 
 export const springeZuFeld = (id: string) => {
   const el = document.getElementById(id);
@@ -29,6 +32,19 @@ export default function Sprechfeld({ onVorschlag, onAusfall, onBusy, angaben }: 
   const [status, setStatus] = useState<'leer' | 'laedt' | 'fertig' | 'ausfall'>('leer');
   const [hinweis, setHinweis] = useState('');
 
+  // Server wecken, solange die Person noch spricht. Schlägt das fehl, ist nichts verloren.
+  useEffect(() => { auswerten({ aufwaermen: true }).catch(() => {}); }, []);
+
+  // Schon in der Sprechpause auswerten, damit das Ergebnis bei „Fertig gesprochen“ meist sofort da ist
+  const vorab = useRef<{ text: string; ergebnis: Promise<SprachVorschlag | null> } | null>(null);
+  const vorabZahl = useRef(0);
+  const onPause = useCallback((roh: string) => {
+    const t = roh.trim();
+    if (t.length < 15 || vorab.current?.text === t || vorabZahl.current >= MAX_VORAB) return;
+    vorabZahl.current++;
+    vorab.current = { text: t, ergebnis: auswerten({ text: t }).then(r => r.data, () => null) };
+  }, []);
+
   const starteAuswertung = async (roh: string) => {
     const t = roh.trim();
     if (status === 'laedt' || t.length < 5) return;
@@ -36,13 +52,16 @@ export default function Sprechfeld({ onVorschlag, onAusfall, onBusy, angaben }: 
     setStatus('laedt');
     onBusy(true);
     try {
-      onVorschlag((await auswerten({ text: t })).data);
+      const fertig = vorab.current?.text === t ? await vorab.current.ergebnis : null;
+      onVorschlag(fertig ?? (await auswerten({ text: t })).data);
       setStatus('fertig');
     } catch (err) {
       console.error('Sprechfeld: Auswertung fehlgeschlagen', err);
       onAusfall(t);
       setStatus('ausfall');
     } finally {
+      vorab.current = null;
+      vorabZahl.current = 0;
       onBusy(false);
     }
   };
@@ -61,6 +80,7 @@ export default function Sprechfeld({ onVorschlag, onAusfall, onBusy, angaben }: 
         onChange={setText}
         onActiveChange={setAufnahme}
         onFinish={starteAuswertung}
+        onPause={onPause}
         onError={onMicFehler}
         disabled={status === 'laedt'}
       />

@@ -523,13 +523,14 @@ Name, Standort, Raum, Betreff und Beschreibung. Darunter steht eine Liste zum Pr
 
 - **E-Mail setzt nie die KI.** Ist zum Namen auf diesem Gerät eine Adresse bekannt, erscheint sie als Knopf „… übernehmen“. Ohne Name und E-Mail wird nicht gesendet.
 - Erneutes Sprechen ersetzt nur, was das Sprechfeld selbst eingetragen hat. Von Hand Geändertes bleibt. Wechselt der Name, wird die E-Mail geleert.
+- **Tempo:** Beim Öffnen des Formulars wird der Server geweckt (`{ aufwaermen: true }`). In einer Sprechpause (0,6 s) wird schon ausgewertet, höchstens dreimal je Aufnahme. „Fertig gesprochen“ zeigt dann meist sofort das Ergebnis.
 - **KI-Ausfall:** Der Text kommt in die Beschreibung, das Formular bleibt normal benutzbar.
 - Browser ohne Spracherkennung: kein Mikrofon-Knopf, Satz tippen und „Formular ausfüllen“.
 - Dateien: `components/Sprechfeld.tsx`, `components/MicButton.tsx` (`gross`, `onFinish`, `onError`), `functions/portalSprache.js`.
 
 **Function `portalSpracheAuswerten`** (europe-west3, ohne Anmeldung erreichbar):
 - Google Gemini `gemini-3.1-flash-lite` über Vertex AI im eigenen Google-Projekt, Verarbeitung am EU-Standort `eu`. Anmeldung über das Dienstkonto, kein Schlüssel.
-- Liefert nur Vorschläge, legt kein Ticket an. Höchstens 2000 Zeichen und 300 Auswertungen am Tag (`mail_server/ki-JJJJ-MM-TT`, für Browser gesperrt).
+- Liefert nur Vorschläge, legt kein Ticket an. Höchstens 2000 Zeichen und 600 Auswertungen am Tag (`mail_server/ki-JJJJ-MM-TT`, für Browser gesperrt).
 - Standort nur aus `app_data/portal-public`, Name nur wenn er wirklich gesagt wurde, sonst leer. Zimmer 1xx Schlosspark, 2xx Ebertpark, 3xx Rheinufer, 4xx An den Seen, außer ein Standort wurde ausdrücklich genannt.
 - Text und Namen stehen nicht im Server-Protokoll.
 - Hat nichts mit dem Claude-Connector (`functions/claudeConnector.js`, nur Admin) zu tun. Nicht vermischen.
