@@ -104,3 +104,6 @@ exports.buildConfirmationMail = (ticketId, title) => ({
   htmlContent: confirmationHtml(ticketId, title),
   textContent: confirmationText(ticketId),
 });
+
+// Gleicher Rahmen für die Überfällig-Mail ans Team (ueberfaelligMail.js)
+Object.assign(exports, { drkEmailShellHtml, escapeHtml, DRK_TICKET_PORTAL_URL });

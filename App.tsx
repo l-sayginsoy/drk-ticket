@@ -27,6 +27,7 @@ import BulkActionBar from './components/BulkActionBar';
 import ErledigtTableView from './components/ErledigtTableView';
 import ReportsView from './components/ReportsView';
 import TechnicianView from './components/TechnicianView';
+import OverdueWarning from './components/OverdueWarning';
 import SettingsView from './components/SettingsView';
 import RoutineSchedulesView from './components/RoutineSchedulesView';
 import RoutineNachweisView from './components/RoutineNachweisView';
@@ -1263,6 +1264,7 @@ const App: React.FC = () => {
     // Stale Tickets filtern
     const stale = tickets.filter(t => {
       if (t.status === Status.Abgeschlossen || t.status === Status.Zurueckgestellt) return false;
+      if (t.status === Status.Ueberfaellig) return false; // bekommt schon die Überfällig-Mail (functions/ueberfaelligMail.js)
       if (!t.technician || t.technician === 'N/A') return false;
       const lastActivity = getLastActivity(t);
       const daysSinceActivity = diffDays(lastActivity, today);
@@ -3310,6 +3312,9 @@ const deleteTicketFromFirebase = (ticketId: string) => {
   year: 'numeric',
 });
       }
+    } else if (newTicketData.origin === 'event' && newTicketData.dueDate?.trim()) {
+      // Veranstaltung: Termin der Aufgabe bzw. der Veranstaltung gilt (nicht „heute + Frist", sonst zu früh überfällig)
+      formattedDueDate = newTicketData.dueDate.trim();
     } else {
       const slaRule = appSettings.slaMatrix.find(
         (r) => r.categoryId === newTicketData.categoryId && r.priority === determinedPriority
@@ -3857,6 +3862,18 @@ const deleteTicketFromFirebase = (ticketId: string) => {
   const techOffeneCount = useMemo(() => {
     if (!currentUser || !isServiceTeamRole(currentUser.role)) return 0;
     return ticketsForUser.filter(t => t.status === Status.Offen && t.origin !== 'routine').length;
+  }, [ticketsForUser, currentUser]);
+
+  /** Eigene überfällige Aufträge (nur Techniker/Hauswirtschaft), älteste zuerst. Serienaufträge haben ihre eigene Warnung. */
+  const myOverdue = useMemo(() => {
+    if (!currentUser || !isServiceTeamRole(currentUser.role)) return [];
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return ticketsForUser
+      .filter(t => t.status === Status.Ueberfaellig && t.origin !== 'routine')
+      .map(ticket => ({ ticket, days: Math.round((today.getTime() - (parseGermanDate(ticket.dueDate)?.getTime() ?? today.getTime())) / 86400000) }))
+      .filter(x => x.days > 0)
+      .sort((a, b) => b.days - a.days);
   }, [ticketsForUser, currentUser]);
 
   // Suche in abgeschlossenen Tickets (Hinweis-Banner)
@@ -4572,6 +4589,11 @@ const deleteTicketFromFirebase = (ticketId: string) => {
           </div>
         )}
         {/* Nachrichten-Badge: wird in der FilterBar rechts angezeigt (messageActivityCount-Prop) */}
+        <OverdueWarning
+          items={myOverdue}
+          onSelectTicket={setSelectedTicket}
+          onShowAll={() => { changeView('tickets'); setFilters(prev => ({ ...prev, status: Status.Ueberfaellig })); }}
+        />
         {/* Vergessene Serienaufträge – prominenter Warnblock (bleibt stehen bis erledigt) */}
         {missedRoutines.length > 0 && currentView !== 'dashboard' && currentView !== 'tech-dashboard' && (
           <div

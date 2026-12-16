@@ -35,6 +35,12 @@ Serienaufträge (Routinen) · Brevo-E-Mails · Stale-Erinnerungen · **Interner 
 
 ## Zuletzt abgeschlossen
 
+### Session 16.12.2026 – Tickets per Sprache aus Claude + Überfällig-Warnung (Branch `claude-tickets`, noch nicht ausgerollt)
+- Claude-Connector `functions/claudeConnector.js`: nur lesen und neu anlegen. Details und Ausrollen: [CLAUDE_CONNECTOR.md](CLAUDE_CONNECTOR.md).
+- Zuweisung/Kategorie/Werktage gibt es doppelt: `App.tsx` UND `functions/ticketLogik.js`. Immer beide ändern, `scripts/test-claude.mjs` vergleicht.
+- Überfällig: roter Block für Techniker/Hauswirtschaft (`components/OverdueWarning.tsx`) und werktags 7 Uhr höchstens eine Mail pro Person (`functions/ueberfaelligMail.js`, nur ans Team). Die Stale-Erinnerung lässt Überfällige deshalb aus.
+- Veranstaltungs-Tickets sind jetzt am Termin der Aufgabe fällig, vorher „heute + Frist nach Priorität“.
+
 ### Session 28.11.2026 – Serienaufträge: „vergessen" ab dem Folgetag, Nachtragen trotzdem möglich
 - Warnblock „vergessen" erscheint wieder **direkt am nächsten Tag** (`getRoutineWindowDays` täglich/wöchentlich = 1).
   Nachtragen („gestern erledigt") geht über die rote Vergessen-Zeile bzw. den orangen „+ TT.MM."-Knopf
@@ -381,7 +387,7 @@ Der Nutzer will **keine E-Mail-Flut**. An den **Melder** gehen NUR diese drei au
 > **Umverteilen/Verschieben/Statuswechsel löst KEINE Melder-Mail aus.** Der **interne Chat** verschickt
 > NIE eine Mail. Willst du, dass der Melder etwas erfährt → als Mitarbeiter eine **Notiz** schreiben.
 > Opt-in-Mails (nur wenn Adresse hinterlegt) bleiben: `admin_new_ticket` (Admin-Mail bei neuem Ticket,
-> `adminNotificationEmail`), Stale-Erinnerung an Techniker, Serienauftrag-Erledigt-Mail (`notifyEmail`).
+> `adminNotificationEmail`), Stale-Erinnerung an Techniker, Überfällig-Mail ans Team (werktags, höchstens eine pro Person und Tag), Serienauftrag-Erledigt-Mail (`notifyEmail`).
 
 > **Versand nur über den Server (16.12.2026):** `sendBrevoMail` verlangt eine Anmeldung. Einzige Ausnahme ist die
 > Eingangsbestätigung des Portals (`{ kind: 'ticket_created', ticketId }`), Empfänger und Text kommen dabei aus dem

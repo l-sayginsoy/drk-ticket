@@ -167,3 +167,9 @@ exports.checkBrevoHealth = onCall(
 
 // Benutzerverwaltung (Firebase-Anmeldung, nur für Admins)
 exports.adminManageUser = require('./userAdmin').adminManageUser;
+
+// Tickets per Sprache aus Claude anlegen
+exports.claudeConnector = require('./claudeConnector').claudeConnector;
+
+// Morgens an Arbeitstagen: eine Mail pro Person mit ihren überfälligen Aufträgen
+exports.ueberfaelligErinnerung = require('./ueberfaelligMail').ueberfaelligErinnerung(db, sendViaBrevo);

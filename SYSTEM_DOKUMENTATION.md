@@ -1112,3 +1112,10 @@ Ein Ticket kann **zurückgestellt** werden (Status `Zurückgestellt`), wenn es v
 - `checkBrevoHealth` ebenfalls nur noch angemeldet. Empfängeradressen stehen nicht mehr im Server-Protokoll.
 - Schlägt die Bestätigung fehl, sieht der Melder jetzt, dass seine Meldung trotzdem gespeichert ist, samt Ticketnummer.
 - Aussehen und Anlässe der Mails unverändert. Tests: `node scripts/test-mail.mjs`. Ausrollen: `SICHERHEIT_UMBAU.md`, Abschnitt 9.
+
+### 16.12.2026 – Tickets per Sprache aus Claude, Überfällig-Warnung, Termin bei Veranstaltungen
+
+- Nutzer-Wunsch: Als Admin beim Rundgang einfach sprechen, Claude legt je Arbeit ein Ticket an, auch Veranstaltungen. Umsetzung als Claude-Connector (`functions/claudeConnector.js`), Zugang mit persönlichem Schlüssel. Bedienung, Ausrollen, Technik: `CLAUDE_CONNECTOR.md`.
+- Nutzer-Wunsch: Zu viele überfällige Aufträge (11 von 21 offenen). Techniker und Hauswirtschaft sehen jetzt einen roten Block „Handlungsbedarf“ mit ihren überfälligen Aufträgen, dazu werktags um 7 Uhr eine Sammelmail. Die alte Erinnerung nach 5 Tagen ohne Aktivität lässt überfällige Aufträge aus, damit niemand zwei Mails zum selben Auftrag bekommt.
+- Fehler behoben: Aufgaben einer Veranstaltung bekamen als Fälligkeit „heute + Frist nach Priorität“ statt des Termins und wurden dadurch oft zu früh überfällig (`handleAddNewTicket` in `App.tsx`).
+- Tests: `scripts/test-claude.mjs` (32 Prüfungen im Emulator).
