@@ -61,6 +61,7 @@ Offene Restschwäche (innerhalb des Teams): Techniker/Hauswirtschaft können Ein
 | Regeltests (Emulator, 36 Fälle: anonym, ohne Rolle, gesperrt, Techniker, Hauswirtschaft, Admin, Lebenszyklus, Wiedereröffnen, Fälschungsversuche) | `npm run test:rules` | 36/36 |
 | Bisherige Lebenszyklus-Tests (gegen die **alten** Regeln, unverändert) | Emulator `firebase.test.json` starten, dann `npm run test:ticket-persistence` | 13/13 |
 | Cloud Function `adminManageUser` (Emulator, 18 Fälle) | siehe unten | 18/18 |
+| Mail-Versand `sendBrevoMail`/`checkBrevoHealth` (Emulator mit Brevo-Attrappe, 21 Fälle) | `node scripts/test-mail.mjs` | 21/21 |
 | Browser-Ende-zu-Ende (Melder legt an, Status, Nachricht; falsches/richtiges Passwort; Techniker; Übernahme/Zuweisung; Abmelden; Admin) | siehe unten | 16/16 |
 | Anonym-Prüfung (`scripts/pruefen-anonym.mjs`): gegen neue Regeln alles wie erwartet, gegen **alte** Regeln schlägt sie an (18 Abweichungen) – prüft also wirklich | `--emulator` | ok |
 
@@ -151,7 +152,8 @@ node scripts/migrate-auth.mjs passwoerter-entfernen --ja
 0. **Ausnahme Ali (4-Zeichen-Passwort):** Firebase verlangt mindestens 6 Zeichen. Auf Wunsch von Levent behält Ali sein kurzes Passwort. Der Client füllt Passwörter unter 6 Zeichen beim Anmelden mit `#` auf (`toAuthPassword` in `utils/loginName.ts`), sein Konto wurde mit dem aufgefüllten Passwort angelegt. Ein 4-Zeichen-Passwort ist schwach; Empfehlung: bei Gelegenheit verlängern. Die Verwaltung (Cloud Function) verlangt für neue Passwörter weiter mind. 6 Zeichen.
 
 1. **Ticketnummern sind erratbar** (5 Stellen, 30000–39999). Wer die Nummer kennt, kann das Ticket lesen (Titel, Beschreibung, Name, E-Mail, Fotos des Melders), eine Nachricht anhängen und ein abgeschlossenes Ticket wiedereröffnen. Das war schon bisher so, nur dass vorher *alle* Tickets für jeden lesbar waren. Besser wäre ein geheimes Token (siehe offene Frage 2).
-2. **`sendBrevoMail` ist ohne Anmeldung aufrufbar** (Melder-Bestätigung geht aus dem Browser). Jeder könnte darüber Mails mit DRK-Absender verschicken. Nicht Teil dieses Umbaus; Abhilfe: Melder-Bestätigung serverseitig aus einem Firestore-Trigger senden.
+2. **Mail-Versand abgesichert (16.12.2026, Branch `mail-absichern`, Ausrollen siehe Abschnitt 9):** `sendBrevoMail` verschickt freie Mails nur noch für Angemeldete mit aktivem Rollenprofil. Ohne Anmeldung gibt es nur die Eingangsbestätigung; Empfänger und Text nimmt der Server aus dem gespeicherten Ticket. Restrisiko: Wer Meldungen mit fremder Adresse anlegt, löst je eine Bestätigung aus (höchstens 10 pro Adresse und 100 insgesamt am Tag).
+2b. **Offen – unvollständige Meldung legt das Board lahm:** `isPortalNewTicket` verlangt kein `dueDate`. Ein anonym per Schnittstelle angelegtes Ticket ohne Fälligkeitsdatum lässt das Board bei allen Mitarbeitenden abstürzen, bis es gelöscht ist (im Emulator nachgestellt). Abhilfe: Pflichtfelder samt Typ in den Regeln verlangen und das Board gegen fehlende Daten absichern.
 3. **Zuweisung neuer Meldungen hängt an einem angemeldeten Browser** (siehe 2). Nachts/am Wochenende ohne offenes Board wartet die Meldung bis zur ersten Anmeldung. Alternative wäre ein Firestore-Trigger in Cloud Functions (größerer Umbau, die Zuweisungslogik liegt heute im Browser-Code).
 4. **Lesekosten:** Jede Regelauswertung liest das Rollenprofil (`users/{uid}`) mit. Pro Listener-Start und pro Schreibvorgang ein zusätzliches Dokument. Bei der Tageslimit-Datenbank (siehe CLAUDE.md, 20.06.2026) im Blick behalten; sollte klein bleiben.
 5. **Techniker/Hauswirtschaft schreiben Einstellungen** (s. o.), und Admin-Rechte der Regeln hängen an `users/{uid}`. Die alte Ausnahme „verifizierte Gmail-Adresse = Admin“ bleibt unverändert in den Regeln (Inhaberkonto), kann später entfernt werden.
@@ -173,3 +175,18 @@ node scripts/migrate-auth.mjs passwoerter-entfernen --ja
 - Client: `App.tsx` (Anmeldestatus, Listener nur für Angemeldete, Melder-Wege, Übernahme), `components/Portal.tsx`, `components/SettingsView.tsx`, `components/UserModal.tsx`, `firebase.ts` (Emulator nur mit `VITE_USE_EMULATORS=1`), `constants.ts`, `types.ts`, `utils/loginName.ts`, `utils/portalPublic.ts`, `utils/portalTicket.ts`
 - Server: `functions/userAdmin.js` (+ Eintrag in `functions/sendEmails.js`)
 - Skripte: `scripts/migrate-auth.mjs`, `scripts/backup-live.mjs`, `scripts/restore-doc.mjs`, `scripts/pruefen-anonym.mjs`, `scripts/lib/live.mjs`, `scripts/seed-emulator.mjs`, `scripts/e2e-emulator.mjs`, `scripts/test-user-admin.mjs`, `firebase.emulators.json`, `firebase.emulators.alt.json`
+
+## 9. Nachtrag 16.12.2026: Mail-Versand absichern (noch nicht ausgerollt)
+
+Reihenfolge: **erst die Function, dann die App.** Die neue Function versteht auch die alte Form noch nicht neu geladener Portal-Seiten (nutzt daraus nur die Ticketnummer), es gibt also keine Lücke bei den Bestätigungen.
+
+```bash
+firebase deploy --only functions:sendBrevoMail,functions:checkBrevoHealth --project drk-facility-dashboard
+```
+Danach `mail-absichern` nach `main` mergen und pushen (Hosting über GitHub Actions). Die Firestore-Regeln ändern sich nicht: `mail_server/` (Merker je Ticket, Tageszähler) ist über „alles andere bleibt zu“ für Browser gesperrt.
+
+Prüfen: Im privaten Fenster eine Testmeldung mit eigener Adresse anlegen → Bestätigung kommt an. Angemeldet Einstellungen → Test-E-Mail senden.
+
+Rückfall: `git checkout 032f179 -- functions && firebase deploy --only functions:sendBrevoMail,functions:checkBrevoHealth --project drk-facility-dashboard`. Dann auch die App zurücksetzen, weil die neue App nur die Ticketnummer schickt.
+
+Im Emulator sendet die Function nie echte Mails, sondern an `127.0.0.1:5999`. Vor dem Browser-Test muss dort etwas antworten, sonst erscheint der Hinweis „Bestätigungs-Mail konnte nicht gesendet werden“.

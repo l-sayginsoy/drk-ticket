@@ -457,7 +457,7 @@ ${portalOpenButtonWrappedHtml(p.ticketId, '0')}`;
 
 type SendDrkBrevoMailOpts = { silent?: boolean };
 
-/** Brevo: dasselbe HTML wie in `public/email-vorschau.html` — direkt per REST (ohne Cloud Function). */
+/** Brevo: dasselbe HTML wie in `public/email-vorschau.html`, Versand über die Cloud Function (nur für Angemeldete). */
 const sendDrkBrevoMailAsync = async (
   to: string,
   subject: string,
@@ -499,6 +499,19 @@ const sendDrkBrevoMailAsync = async (
 
 const sendDrkBrevoMail = (to: string, subject: string, payload: DrkBrevoMailPayload, opts?: SendDrkBrevoMailOpts) => {
   void sendDrkBrevoMailAsync(to, subject, payload, opts);
+};
+
+/**
+ * Melder-Portal (nicht angemeldet): nur die Ticketnummer geht an den Server. Empfänger und Inhalt der
+ * Eingangsbestätigung nimmt die Cloud Function aus dem gespeicherten Ticket. Freie Mails gehen nur angemeldet.
+ */
+const sendPortalConfirmationMail = async (ticketId: string): Promise<void> => {
+  try {
+    await httpsCallable(functions, 'sendBrevoMail')({ kind: 'ticket_created', ticketId });
+  } catch (err) {
+    console.error('Bestätigungs-Mail fehlgeschlagen:', err);
+    window.alert(`Ihre Meldung ist gespeichert (Ticket ${ticketId}).\n\nNur die Bestätigungs-Mail konnte nicht gesendet werden. Bitte notieren Sie sich die Ticketnummer.`);
+  }
 };
 
 const parseGermanDate = (dateStr: string | undefined): Date | null => {
@@ -3117,7 +3130,7 @@ const deleteTicketFromFirebase = (ticketId: string) => {
       try {
         await persistTicket(db, ticket, 'create');
         if (reporterEmail) {
-          sendDrkBrevoMail(reporterEmail, `Ihre Meldung wurde erfasst – Ticket ${ticket.id}`, { kind: 'ticket_created', ticketId: ticket.id, title: ticket.title });
+          void sendPortalConfirmationMail(ticket.id);
         }
         return ticket.id;
       } catch (error) {

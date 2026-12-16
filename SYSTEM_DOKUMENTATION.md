@@ -1104,3 +1104,11 @@ Ein Ticket kann **zurückgestellt** werden (Status `Zurückgestellt`), wenn es v
 - Nutzer-Wunsch: Vergessen ist vergessen. Die Warnung muss **direkt am nächsten Tag** stehen (sie ist das Signal für die Leute), der Techniker soll den Termin aber trotzdem nachträglich als „gestern erledigt" abhaken können.
 - Neu: `getRoutineWindowDays` wieder 1 Tag für täglich/wöchentlich (monatlich/jährlich unverändert 7). Nachtragen läuft über den vergessenen Termin selbst: Ist heute kein Fälligkeitstag, ist die rote „Vergessen"-Zeile abhakbar (wie bisher); ist heute wieder fällig, erscheint der orange Knopf „+ TT.MM." jetzt für genau den vergessenen Termin (`retroDue = missedDue` in `RoutineSchedulesView.tsx`). Der Haken wird auf den vergessenen Tag gebucht, danach verschwindet die Warnung (`getMissedDueDate`).
 - **NICHT wieder** das Fenster auf 2 Tage stellen, um Nachtragen zu ermöglichen – das verzögert die Warnung.
+
+### 16.12.2026 – Mail-Versand abgesichert
+
+- Befund: Die Cloud Function `sendBrevoMail` nahm ohne Anmeldung beliebige Empfänger und Texte an. Fremde hätten Mails mit dem Absender „DRK Serviceportal“ verschicken können.
+- Neu: Freie Mails nur für Angemeldete mit aktivem Rollenprofil (`users/{uid}`). Das Melder-Portal schickt nur noch die Ticketnummer; die Function liest Empfänger und Betreff aus dem Ticket, baut die Mail selbst (`functions/portalMail.js`) und sendet pro Ticket genau eine Bestätigung, nur in den ersten 15 Minuten nach dem Anlegen. Tagesgrenzen: 10 pro Adresse, 100 insgesamt.
+- `checkBrevoHealth` ebenfalls nur noch angemeldet. Empfängeradressen stehen nicht mehr im Server-Protokoll.
+- Schlägt die Bestätigung fehl, sieht der Melder jetzt, dass seine Meldung trotzdem gespeichert ist, samt Ticketnummer.
+- Aussehen und Anlässe der Mails unverändert. Tests: `node scripts/test-mail.mjs`. Ausrollen: `SICHERHEIT_UMBAU.md`, Abschnitt 9.

@@ -383,6 +383,11 @@ Der Nutzer will **keine E-Mail-Flut**. An den **Melder** gehen NUR diese drei au
 > Opt-in-Mails (nur wenn Adresse hinterlegt) bleiben: `admin_new_ticket` (Admin-Mail bei neuem Ticket,
 > `adminNotificationEmail`), Stale-Erinnerung an Techniker, Serienauftrag-Erledigt-Mail (`notifyEmail`).
 
+> **Versand nur über den Server (16.12.2026):** `sendBrevoMail` verlangt eine Anmeldung. Einzige Ausnahme ist die
+> Eingangsbestätigung des Portals (`{ kind: 'ticket_created', ticketId }`), Empfänger und Text kommen dabei aus dem
+> gespeicherten Ticket (`functions/portalMail.js`). **NICHT wieder** Empfänger oder Text ohne Anmeldung annehmen.
+> Vorlage `ticket_created` steht in `App.tsx` UND `functions/portalMail.js`; `scripts/test-mail.mjs` vergleicht beide.
+
 ## ⚠️ Harte Regel: Automatische Umverteilung (Abwesenheit/Rückkehr)
 **Nur `Offen`, `In Arbeit`, `Überfällig` dürfen jemals automatisch umverteilt werden.**
 **`Abgeschlossen` und `Zurückgestellt` werden NIEMALS automatisch angefasst** – die wurden bewusst
