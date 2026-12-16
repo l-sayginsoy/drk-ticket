@@ -293,6 +293,61 @@ vorher = anfragen.length;
 await klick(p, 'Jetzt sprechen'); await warte(100);
 await p.click('.back-btn-white'); await warte(600);
 check('Formular verlassen schaltet das Mikrofon aus', (await p.evaluate(() => window.__laeuft)) === 0 && anfragen.length === vorher && p.fehler.length === 0);
+await p.browserContext().close();
+
+// ---------- 3) Team-Bereich: „Neues Ticket“ ----------
+await writeDoc('app_data/facility-management-locations', { value: ORTE.map((name, i) => ({ id: `o${i}`, name, isActive: true })), updated_at: 'test' }, null);
+const modal = (p) => p.evaluate(() => Object.fromEntries(['reporter', 'area', 'location', 'title', 'description', 'reporter-email'].map((k) => [k, document.getElementById(k).value])));
+const rotIntern = (p) => p.$$eval('.modal-form [aria-invalid="true"]', (l) => l.map((e) => e.id).join(','));
+for (const [rolle, viewport, name] of [['Techniker', HANDY, 'Heiko Saupert'], ['Admin', PC, 'Carlo']]) {
+  p = await seite({ viewport, bekannt: BEKANNT, satz: 'In Zimmer 214 im Bad tropft der Wasserhahn' });
+  await p.click('.back-btn-white');
+  await klick(p, 'Service-Team & Admin anmelden');
+  await klick(p, rolle === 'Admin' ? 'Admin Anmeldung' : 'Anmeldung Service-Team');
+  await p.waitForSelector('input[type="password"]');
+  if (rolle === 'Admin') await p.type('input[type="text"]', 'carlo'); else await p.select('select', name);
+  await p.type('input[type="password"]', 'Test-1234');
+  await p.click('button[type="submit"]');
+  await p.waitForFunction(() => !document.querySelector('input[type="password"]'), { timeout: 20000 });
+  await warte(4000);
+  // Hinweis-Fenster zu den Testmeldungen von oben liegen sonst über den Knöpfen
+  const ohneHinweise = () => p.waitForFunction(() => !/Kein Bearbeiter gefunden|Neue Meldung eingegangen/.test(document.body.innerText), { timeout: 60000 });
+  await ohneHinweise();
+  const oeffne = async () => { await p.evaluate(() => { const m = document.querySelector('.mobile-menu-btn'); if (m?.offsetParent || (m && getComputedStyle(m).display !== 'none')) m.click(); }); await warte(500); await p.evaluate(() => [...document.querySelectorAll('button, .nav-item, a')].filter((b) => b.textContent.trim().endsWith('Neues Ticket')).pop().click()); await p.waitForSelector('.modal-form #sprechfeld-text'); await ohneHinweise(); };
+  await oeffne(); await warte(500); await bild(p, `Intern-${rolle}-0`);
+  check(`${rolle}: Sprechfeld ist da, nichts rot, Standort wie bisher vorbelegt`, (await rotIntern(p)) === '' && (await modal(p)).area === ORTE[0]);
+
+  ki = { name: '', standort: 'Ebertpark', stelle: 'Zimmer 214 Bad', betreff: 'Wasserhahn tropft', beschreibung: 'Im Bad tropft der Wasserhahn.' };
+  await sprich(p); await hat(p, 'Bitte kurz prüfen');
+  w = await modal(p);
+  check(`${rolle}: Einsprechen füllt alles, ohne Namen gilt die angemeldete Person`, w.reporter === name && w.area === 'Ebertpark' && w.location === 'Zimmer 214 Bad' && w.title === 'Wasserhahn tropft' && w.description === ki.beschreibung && w['reporter-email'] === '', JSON.stringify(w));
+  check(`${rolle}: kein seitliches Überlaufen, keine roten Rahmen`, (await rotIntern(p)) === '' && await p.evaluate(() => { const f = document.querySelector('.modal-form'); return f.scrollWidth <= f.clientWidth + 8; }));
+  await warte(500); await bild(p, `Intern-${rolle}`);
+  const vor = await ticketAnzahl();
+  await klick(p, 'Ticket speichern'); await warte(2500);
+  const alle = (await (await fetch(`${FS_BASE}/tickets?pageSize=300`, { headers: { Authorization: 'Bearer owner' } })).json()).documents;
+  const neu = alle.filter((d) => d.fields.title?.stringValue === 'Wasserhahn tropft' && d.fields.reporter?.stringValue === name);
+  check(`${rolle}: Ticket gespeichert (E-Mail bleibt freiwillig)`, alle.length === vor + 1 && neu.length === 1 && neu[0].fields.area.stringValue === 'Ebertpark');
+  angelegt.push(...neu.map((d) => d.fields.id.stringValue));
+
+  await oeffne();
+  ki = { name: 'Erika Muster', standort: 'unbekannt', stelle: 'Flur', betreff: 'Lampe defekt', beschreibung: 'Im Flur ist die Lampe kaputt.' };
+  await p.evaluate(() => { window.__satz = 'Erika Muster meldet im Flur ist die Lampe kaputt'; });
+  await sprich(p); await hat(p, 'Bitte kurz prüfen');
+  w = await modal(p);
+  check(`${rolle}: ohne genannten Standort wird er leer und rot statt falsch vorbelegt`, w.area === '' && (await rotIntern(p)) === 'area' && w.reporter === 'Erika Muster', JSON.stringify(w));
+  await tippe(p, '#reporter-email', 'b');
+  check(`${rolle}: E-Mail-Vorschlag ab dem ersten Buchstaben`, gleich(await vorschlaege(p), ['bernd@example.org']), String(await vorschlaege(p)));
+  await p.keyboard.press('Backspace'); await warte(100);
+  await klick(p, 'übernehmen');
+  check(`${rolle}: passende Adresse mit einem Tipp übernommen`, (await modal(p))['reporter-email'] === 'e.muster@example.org');
+  if (rolle === 'Admin') {
+    await p.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark')); await warte(300);
+    await bild(p, 'Intern-dunkel');
+  }
+  check(`${rolle}: keine Skriptfehler`, p.fehler.length === 0, p.fehler.join('|'));
+  await p.browserContext().close();
+}
 await browser.close();
 
 // aufräumen

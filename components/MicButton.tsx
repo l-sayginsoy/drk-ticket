@@ -175,7 +175,7 @@ export default function MicButton({ value, onChange, lang = 'de-DE', title = 'Sp
 
   if (gross) {
     return (
-      <button type="button" className={`portal-btn btn-primary mic-gross${active ? ' aktiv' : ''}`} onClick={toggle} disabled={disabled} aria-pressed={active}>
+      <button type="button" className={`sf-knopf mic-gross${active ? ' aktiv' : ''}`} onClick={toggle} disabled={disabled} aria-pressed={active}>
         <i className={`ti ${active ? 'ti-player-stop' : 'ti-microphone'}`} style={{ fontSize: 24 }} />
         {active ? 'Fertig gesprochen' : 'Jetzt sprechen'}
       </button>

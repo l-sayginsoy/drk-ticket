@@ -23,3 +23,24 @@ export function adressenZumNamen(liste: BekannterMelder[], name: string): Bekann
   const gesucht = teile(name);
   return gesucht ? liste.filter((m) => m?.reporter_email && teile(m.reporter) === gesucht).slice(0, MAX_VORSCHLAEGE) : [];
 }
+
+export const REPORTER_PROFILE_KEY = 'facility-management-reporter-profile';
+
+/** Liste dieses Geräts, neueste zuerst */
+export function bekannteMelder(): BekannterMelder[] {
+  try {
+    const list = JSON.parse(localStorage.getItem(REPORTER_PROFILE_KEY) || '[]');
+    return Array.isArray(list) ? list : [];
+  } catch { return []; }
+}
+
+/** Team-Bereich: zusätzlich Melder aus den ohnehin geladenen Tickets (nur im Speicher, nie auf dem Gerät abgelegt) */
+export function mitTicketMeldern(liste: BekannterMelder[], tickets: { reporter?: string; reporter_email?: string }[]): BekannterMelder[] {
+  const alle = new Map<string, BekannterMelder>();
+  for (const m of [...liste, ...tickets]) {
+    const reporter = (m.reporter || '').trim(), reporter_email = (m.reporter_email || '').trim();
+    const key = `${reporter}|${reporter_email}`.toLowerCase();
+    if (reporter && reporter_email && !alle.has(key)) alle.set(key, { reporter, reporter_email });
+  }
+  return [...alle.values()];
+}

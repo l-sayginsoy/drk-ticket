@@ -528,6 +528,8 @@ Name, Standort, Raum, Betreff und Beschreibung. Darunter steht eine Liste zum Pr
 - **Hängende Anfragen:** Antwortet die KI nach 2 s nicht, fragt der Server parallel erneut (nochmals nach 4,5 s), die schnellste Antwort zählt. Antwortzeiten stehen im Server-Protokoll, nie der Text.
 - **KI-Ausfall:** Der Text kommt in die Beschreibung, das Formular bleibt normal benutzbar.
 - Browser ohne Spracherkennung: kein Mikrofon-Knopf, Satz tippen und „Formular ausfüllen“.
+- **Team-Bereich:** Dasselbe Sprechfeld steht oben in „Neues Ticket“ (`components/NewTicketModal.tsx`) für Admin, Techniker und Hauswirtschaft. Unterschiede: Ohne genannten Namen wird die angemeldete Person eingetragen, die E-Mail ist freiwillig. Wird kein Standort genannt, wird die Vorauswahl geleert und rot umrandet statt falsch gespeichert. E-Mail-Vorschläge kommen dort zusätzlich aus den geladenen Tickets (nur im Speicher, `mitTicketMeldern`).
+- Gemeinsame Logik beider Formulare: `utils/useSprachFelder.ts` (Vorschläge übernehmen) und `components/useMelderVorschlaege.tsx` (Name und E-Mail). Nicht wieder doppelt pflegen.
 - Dateien: `components/Sprechfeld.tsx`, `components/MicButton.tsx` (`gross`, `onFinish`, `onError`), `functions/portalSprache.js`.
 
 **Function `portalSpracheAuswerten`** (europe-west3, ohne Anmeldung erreichbar):
@@ -1151,3 +1153,10 @@ Ein Ticket kann **zurückgestellt** werden (Status `Zurückgestellt`), wenn es v
 - Fehlt beim Senden etwas, springt das Formular zum ersten fehlenden Feld.
 - Fehler behoben: Verließ man ein Formular bei laufender Spracheingabe, startete das Mikrofon immer wieder neu (`MicButton.tsx`).
 - Tests: `scripts/test-sprechfeld.mjs` (Emulator mit KI-Attrappe). Ausrollen: `SICHERHEIT_UMBAU.md`, Abschnitt 10.
+
+### 16.12.2026 – KI-Sprechfeld auch im Team-Bereich
+
+- Nutzer-Wunsch: In „Neues Ticket“ soll das Einsprechen genauso gehen wie im Melder-Portal. Einzelheiten in Kapitel 14.
+- Fehler behoben: Am Handy blieb das Menü offen und verdeckte das Formular „Neues Ticket“ (`App.tsx`, `onNewTicketClick`).
+- Hinweis unter dem Sprechfeld verständlicher: „Eine KI hilft beim Ausfüllen.“
+- Tests: `scripts/test-sprechfeld.mjs` prüft jetzt auch Techniker (Handy) und Admin (Computer), 84 Prüfungen.

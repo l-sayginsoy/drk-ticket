@@ -37,6 +37,7 @@ Serienaufträge (Routinen) · Brevo-E-Mails · Stale-Erinnerungen · **Interner 
 
 ### Session 16.12.2026 (2) – KI-Sprechfeld im Melder-Portal (live)
 - Für alle Mitarbeitenden, ohne Anmeldung: `components/Sprechfeld.tsx` + `functions/portalSprache.js` (Gemini, EU, kein Schlüssel). **Nicht** mit dem Claude-Connector vermischen. Details: SYSTEM_DOKUMENTATION.md Kap. 14.
+- Dasselbe Feld in „Neues Ticket“ im Team-Bereich (`NewTicketModal.tsx`). Gemeinsame Logik: `utils/useSprachFelder.ts` und `components/useMelderVorschlaege.tsx`.
 - **Die KI setzt nie die E-Mail-Adresse.** Adressliste nur auf dem Gerät, nie zentral (ohne Anmeldung für jeden lesbar).
 
 ### Session 16.12.2026 – Tickets per Sprache aus Claude + Überfällig-Warnung (live)

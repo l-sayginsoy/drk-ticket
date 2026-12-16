@@ -4482,7 +4482,7 @@ const deleteTicketFromFirebase = (ticketId: string) => {
         userNameFull={currentUser.name}
         userColor={currentUser.color ?? null}
         tickets={ticketsForUser}
-        onNewTicketClick={() => setIsModalOpen(true)}
+        onNewTicketClick={() => { if (window.innerWidth < 768) setSidebarCollapsed(true); setIsModalOpen(true); }}
         onExportPDF={handleExportPDF}
         onExportCSV={handleExportCSV}
         isSyncing={isSyncing}
@@ -4818,7 +4818,7 @@ const deleteTicketFromFirebase = (ticketId: string) => {
           </>
         )}
       </main>
-      {isModalOpen && <NewTicketModal onClose={() => setIsModalOpen(false)} onSave={handleAddNewTicket} locations={activeLocations.map(a => a.name)} technicians={activeTechnicians} appSettings={appSettings} compressImage={compressImage}/>}
+      {isModalOpen && <NewTicketModal onClose={() => setIsModalOpen(false)} onSave={handleAddNewTicket} locations={activeLocations.map(a => a.name)} technicians={activeTechnicians} appSettings={appSettings} compressImage={compressImage} currentUserName={currentUser?.name ?? ''} tickets={tickets}/>}
       <CompleteOrderDialog
         open={!!completeOrderDialog}
         ticketId={completeOrderDialog?.draft.id ?? ''}

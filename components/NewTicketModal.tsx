@@ -1,5 +1,9 @@
 import React, { useState, useRef, useMemo } from 'react';
 import MicButton from './MicButton';
+import Sprechfeld from './Sprechfeld';
+import { useMelderVorschlaege } from './useMelderVorschlaege';
+import { useSprachFelder } from '../utils/useSprachFelder';
+import { bekannteMelder, mitTicketMeldern } from '../utils/melderVorschlaege';
 import { Ticket, Priority, User, AppSettings, AvailabilityStatus } from '../types';
 import { CameraIcon } from './icons/CameraIcon';
 import { displayNameShort } from '../utils/displayNames';
@@ -12,21 +16,31 @@ interface NewTicketModalProps {
   technicians: User[];
   appSettings: AppSettings;
   compressImage: (file: File) => Promise<string>;
+  /** Angemeldete Person: gilt als Melder, wenn beim Sprechen kein Name genannt wird */
+  currentUserName: string;
+  /** Bereits geladene Tickets, nur für Name/E-Mail-Vorschläge */
+  tickets: Ticket[];
 }
 
-const NewTicketModal: React.FC<NewTicketModalProps> = ({ onClose, onSave, locations, technicians, appSettings, compressImage }) => {
+const NewTicketModal: React.FC<NewTicketModalProps> = ({ onClose, onSave, locations, technicians, appSettings, compressImage, currentUserName, tickets }) => {
   const techniciansSorted = useMemo(
     () => [...technicians].sort((a, b) => a.name.localeCompare(b.name, 'de')),
     [technicians]
   );
 
-  const [title, setTitle] = useState('');
-  const [area, setArea] = useState(locations[0] || '');
-  const [location, setLocation] = useState('');
-  const [reporter, setReporter] = useState('');
-  const [reporterEmail, setReporterEmail] = useState('');
+  const [form, setForm] = useState({ reporter: '', reporter_email: '', area: locations[0] || '', location: '', title: '', description: '' });
+  const { reporter, reporter_email: reporterEmail, area, location, title, description } = form;
+  const setze = (k: keyof typeof form) => (wert: string) => setForm(p => ({ ...p, [k]: wert }));
+
+  const bekannte = useMemo(() => mitTicketMeldern(bekannteMelder(), tickets), [tickets]);
+  const melder = useMelderVorschlaege(bekannte, form, setForm);
+  const sprache = useSprachFelder(setForm, locations, { startStandort: locations[0], ersatzName: currentUserName });
+  const [spracheLaeuft, setSpracheLaeuft] = useState(false);
+  // Roter Rahmen an fehlenden Feldern, erst nach dem Sprechen
+  const [offeneZeigen, setOffeneZeigen] = useState(false);
+  const fehlt = (k: keyof typeof form) => offeneZeigen && !form[k].trim();
+
   const [technician, setTechnician] = useState('N/A');
-  const [description, setDescription] = useState('');
   const [photos, setPhotos] = useState<string[]>([]);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -63,9 +77,15 @@ const NewTicketModal: React.FC<NewTicketModalProps> = ({ onClose, onSave, locati
   const [saving, setSaving] = useState(false);
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (saving) return;
+    if (saving || spracheLaeuft) return;
     if (!title.trim()) {
         alert('Bitte einen Titel angeben.');
+        return;
+    }
+
+    if (!area) {
+        setOffeneZeigen(true);
+        alert('Bitte einen Standort wählen.');
         return;
     }
 
@@ -187,6 +207,11 @@ const NewTicketModal: React.FC<NewTicketModalProps> = ({ onClose, onSave, locati
                 border-color: var(--accent-primary);
                 box-shadow: 0 0 0 3px rgba(0, 123, 255, 0.1);
             }
+            .modal-form > .full-width { grid-column: 1 / -1; min-width: 0; }
+            .modal-form [aria-invalid="true"] {
+                border-color: rgba(220, 53, 69, 0.7);
+                background: rgba(220, 53, 69, 0.06);
+            }
             .form-actions {
                 grid-column: 1 / -1;
                 display: flex;
@@ -264,26 +289,44 @@ const NewTicketModal: React.FC<NewTicketModalProps> = ({ onClose, onSave, locati
       <div className="modal-content" onClick={e => e.stopPropagation()}>
         <h2>Neues Ticket</h2>
         <form className="modal-form" onSubmit={handleSubmit}>
+            <div className="full-width">
+                <Sprechfeld
+                    onVorschlag={v => { setOffeneZeigen(true); sprache.uebernehmen(v); }}
+                    onAusfall={t => { setOffeneZeigen(true); sprache.nurText(t); }}
+                    onBusy={setSpracheLaeuft}
+                    anleitung="Nennen Sie bitte Ort und Anliegen. Ohne Namen werden Sie selbst eingetragen."
+                    beispiel="Beispiel: In Zimmer 214 tropft der Wasserhahn. Gemeldet von Erika Muster."
+                    angaben={[
+                        { label: 'Gemeldet von', wert: reporter, feldId: 'reporter' },
+                        { label: 'Standort', wert: area, feldId: 'area' },
+                        { label: 'Raum / Bereich', wert: location, feldId: 'location' },
+                        { label: 'Betreff', wert: title, feldId: 'title' },
+                        { label: 'Beschreibung', wert: description, feldId: 'description' },
+                        { label: 'E-Mail', wert: reporterEmail, feldId: 'reporter-email', freiwillig: true },
+                    ]}
+                />
+            </div>
             <div className="form-group">
                 <label htmlFor="area">Standort</label>
-                <select id="area" value={area} onChange={e => setArea(e.target.value)}>
+                <select id="area" aria-invalid={fehlt('area')} value={area} onChange={e => setze('area')(e.target.value)}>
+                    {!area && <option value="" disabled>Bitte wählen...</option>}
                     {locations.map(a => <option key={a} value={a}>{a}</option>)}
                 </select>
             </div>
              <div className="form-group">
                 <label htmlFor="location">Raum / Bereich</label>
-                <input id="location" type="text" value={location} onChange={e => setLocation(e.target.value)} />
+                <input id="location" aria-invalid={fehlt('location')} type="text" value={location} onChange={e => setze('location')(e.target.value)} />
             </div>
             <div className="form-group full-width">
                 <label htmlFor="title">Betreff</label>
-                <input id="title" type="text" placeholder="Worum geht es?" value={title} onChange={e => setTitle(e.target.value)} required />
+                <input id="title" aria-invalid={fehlt('title')} type="text" placeholder="Worum geht es?" value={title} onChange={e => setze('title')(e.target.value)} required />
             </div>
              <div className="form-group full-width">
                 <label htmlFor="description" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   Beschreibung
-                  <MicButton value={description} onChange={setDescription} title="Per Sprache eingeben" />
+                  <MicButton value={description} onChange={setze('description')} title="Per Sprache eingeben" />
                 </label>
-                <textarea id="description" rows={3} placeholder="Bitte so genau wie möglich beschreiben." value={description} onChange={e => setDescription(e.target.value)}></textarea>
+                <textarea id="description" aria-invalid={fehlt('description')} rows={3} placeholder="Bitte so genau wie möglich beschreiben." value={description} onChange={e => setze('description')(e.target.value)}></textarea>
             </div>
             <div className="form-group full-width">
                 <label>Foto hinzufügen</label>
@@ -308,23 +351,27 @@ const NewTicketModal: React.FC<NewTicketModalProps> = ({ onClose, onSave, locati
                     )}
                 </div>
             </div>
-            <div className="form-group form-group--pair">
+            <div className="form-group form-group--pair" style={{ position: 'relative' }}>
                 <label htmlFor="reporter">Gemeldet von</label>
-                <input id="reporter" type="text" placeholder="Vor- und Nachname" value={reporter} onChange={e => setReporter(e.target.value)} />
+                <input id="reporter" aria-invalid={fehlt('reporter')} type="text" placeholder="Vor- und Nachname" value={reporter} onChange={e => melder.tippeName(e.target.value)} onBlur={melder.schliessen} autoComplete="off" />
+                {melder.liste('name')}
             </div>
-            <div className="form-group form-group--pair">
+            <div className="form-group form-group--pair" style={{ position: 'relative' }}>
                 <label htmlFor="reporter-email" title="Optional, für Benachrichtigungen">
                   E-Mail
                 </label>
                 <input
                   id="reporter-email"
                   type="email"
-                  autoComplete="email"
+                  autoComplete="off"
+                  onBlur={melder.schliessen}
                   placeholder="name@beispiel.de"
                   value={reporterEmail}
-                  onChange={(e) => setReporterEmail(e.target.value)}
+                  onChange={(e) => melder.tippeEmail(e.target.value)}
                   title="Optional, für Benachrichtigungen"
                 />
+                {melder.liste('email')}
+                {melder.adressKnoepfe}
             </div>
             <div className="form-group">
                 <label htmlFor="technician">Zugewiesen (Standard: nicht zugewiesen; optional einen Bearbeiter wählen)</label>
@@ -345,7 +392,7 @@ const NewTicketModal: React.FC<NewTicketModalProps> = ({ onClose, onSave, locati
             </div>
           <div className="form-actions">
             <button type="button" onClick={onClose} className="btn btn-secondary">Abbrechen</button>
-            <button type="submit" disabled={saving} className="btn btn-primary">Ticket speichern</button>
+            <button type="submit" disabled={saving || spracheLaeuft} className="btn btn-primary">Ticket speichern</button>
           </div>
         </form>
       </div>
