@@ -23,6 +23,7 @@ const kiServer = createServer((req, res) => {
   req.on('end', () => {
     anfragen.push({ url: req.url, body: JSON.parse(body) });
     res.setHeader('Content-Type', 'application/json');
+    if (modus === 'haengt') { modus = 'ok'; return; } // diese eine Anfrage bekommt nie eine Antwort
     if (modus === 'kaputt') { res.statusCode = 500; return res.end('{}'); }
     const text = modus === 'unsinn' ? 'Gerne! Hier ist' : JSON.stringify(ki);
     res.end(JSON.stringify({ candidates: [{ finishReason: modus === 'abbruch' ? 'MAX_TOKENS' : 'STOP', content: { parts: [{ text }] } }] }));
@@ -87,6 +88,11 @@ for (const m of ['kaputt', 'unsinn', 'abbruch']) {
   r = await call({ text: SATZ });
   check(`KI ${m} → sauberer Fehler`, !r.ok && r.status === 'UNAVAILABLE', r.status);
 }
+modus = 'haengt';
+ki = GUT;
+const tHaengt = Date.now();
+r = await call({ text: SATZ });
+check('eine Anfrage hängt → zweite liefert nach gut 2 Sekunden', r.ok && gleich(r.daten, GUT) && Date.now() - tHaengt < 4000, `${Date.now() - tHaengt} ms`);
 modus = 'ok';
 let vorher = anfragen.length;
 for (const text of ['', 'abc', 'x'.repeat(2001), { a: 1 }, undefined]) {

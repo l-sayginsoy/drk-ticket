@@ -11,6 +11,9 @@ const MODELL = 'gemini-3.1-flash-lite';
 const MAX_ZEICHEN = 2000;
 const MAX_PRO_TAG = 600; // je Meldung meist 1 bis 2 Auswertungen, weil schon in der Sprechpause ausgewertet wird
 const KI_TIMEOUT_MS = 12000;
+// Die Antwortzeit der KI schwankt stark (meist unter 1 s, einzelne Anfragen hängen). Kommt so lange nichts,
+// geht dieselbe Frage parallel noch einmal raus, die schnellste gültige Antwort zählt.
+const NACHFRAGE_MS = [0, 2000, 4500];
 
 // Im lokalen Emulator NIE die echte KI: dort geht alles an die Attrappe aus scripts/test-sprechfeld.mjs.
 const EMULATOR = process.env.FUNCTIONS_EMULATOR === 'true';
@@ -51,14 +54,14 @@ const holeOrte = async (db) => {
   return orteMerker.orte;
 };
 
-const frageKi = async (text, orte) => {
+const frageKiEinmal = async (text, orte, abbruch) => {
   const token = await holeToken();
   const projekt = process.env.GCLOUD_PROJECT || process.env.GOOGLE_CLOUD_PROJECT;
   const feld = { type: 'STRING' };
   const res = await fetch(`${KI_HOST}/v1/projects/${projekt}/locations/eu/publishers/google/models/${MODELL}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    signal: AbortSignal.timeout(KI_TIMEOUT_MS),
+    signal: abbruch,
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: anweisung(orte) }] },
       contents: [{ role: 'user', parts: [{ text }] }],
@@ -82,6 +85,29 @@ const frageKi = async (text, orte) => {
   // Eigene Meldung: der Text von JSON.parse-Fehlern enthielte Teile der Antwort und damit Namen im Protokoll.
   try { antwort = JSON.parse(kandidat.content.parts.map((p) => p.text || '').join('')); } catch { throw new Error('kein gültiges JSON'); }
   return antwort;
+};
+
+const frageKi = async (text, orte) => {
+  const fertig = new AbortController();
+  const abbruch = AbortSignal.any([fertig.signal, AbortSignal.timeout(KI_TIMEOUT_MS)]);
+  const start = Date.now();
+  const timer = [];
+  try {
+    const versuche = [];
+    NACHFRAGE_MS.forEach((warten, i) => versuche.push((async () => {
+      // Los geht es nach der Wartezeit oder sofort, wenn der vorige Versuch gescheitert ist
+      if (i) await Promise.race([new Promise((ok) => timer.push(setTimeout(ok, warten))), new Promise((ok) => versuche[i - 1].catch(ok))]);
+      const antwort = await frageKiEinmal(text, orte, abbruch);
+      console.info(`KI-Sprechfeld: Antwort nach ${Date.now() - start} ms (Versuch ${i + 1})`);
+      return antwort;
+    })()));
+    return await Promise.any(versuche);
+  } catch (err) {
+    throw new Error([...new Set((err.errors || [err]).map((e) => e.message))].join(' / '));
+  } finally {
+    timer.forEach(clearTimeout);
+    fertig.abort();
+  }
 };
 
 /** Prüft die KI-Antwort streng. Alles Unpassende wird leer, nie übernommen. */
