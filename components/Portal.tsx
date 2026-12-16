@@ -170,6 +170,7 @@ const NewTicketForm: React.FC<{
         const felder = Object.keys(neu) as (keyof typeof neu)[];
         ausSprache.current = { ...alt, ...Object.fromEntries(felder.filter(k => neu[k]).map(k => [k, neu[k]])) };
         setErrors({});
+        setOffeneZeigen(true);
         setFormState(p => {
             const n = { ...p };
             felder.forEach(k => { if (neu[k] && (!p[k].trim() || p[k] === alt[k])) n[k] = neu[k]; });
@@ -182,6 +183,7 @@ const NewTicketForm: React.FC<{
     const uebernehmeNurText = (text: string) => {
         const alt = ausSprache.current.description;
         ausSprache.current = { ...ausSprache.current, description: text };
+        setOffeneZeigen(true);
         setFormState(p => ({
             ...p,
             description: !p.description.trim() || p.description === alt ? text
@@ -200,7 +202,8 @@ const NewTicketForm: React.FC<{
         return { mode: 'optional', text: '' };
     }, [formState.area]);
 
-    const validate = () => {
+    /** Was im Formular gerade noch fehlt oder nicht stimmt */
+    const pruefeFormular = () => {
         const newErrors: Record<string, string> = {};
         if (!formState.area) newErrors.area = 'Standort ist ein Pflichtfeld.';
         if (formState.title.length < 6) newErrors.title = 'Betreff muss mindestens 6 Zeichen lang sein.';
@@ -209,6 +212,17 @@ const NewTicketForm: React.FC<{
         if (formState.reporter.trim().length < 5) newErrors.reporter = 'Name muss mindestens 5 Zeichen lang sein.';
         if (!formState.reporter_email?.trim()) newErrors.reporter_email = 'E-Mail-Adresse ist ein Pflichtfeld.';
         else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formState.reporter_email.trim())) newErrors.reporter_email = 'Bitte eine gültige E-Mail-Adresse eingeben.';
+        return newErrors;
+    };
+    const offen = pruefeFormular();
+    // Roter Rahmen erst nach dem Sprechen oder nach einem Sendeversuch, nicht schon im leeren Formular
+    const [offeneZeigen, setOffeneZeigen] = useState(false);
+    const rahmen = (feld: string) => ({ id: `feld-${feld}`, 'aria-invalid': offeneZeigen && !!offen[feld] });
+    const fehlerText = (feld: string) => errors[feld] && offen[feld] && <span className="error-text">{offen[feld]}</span>;
+
+    const validate = () => {
+        const newErrors = pruefeFormular();
+        setOffeneZeigen(true);
         setErrors(newErrors);
         const erstes = ['area', 'location', 'title', 'description', 'reporter', 'reporter_email'].find(k => newErrors[k]);
         if (erstes) springeZuFeld(`feld-${erstes}`);
@@ -303,29 +317,29 @@ const NewTicketForm: React.FC<{
                 </p>
                 <div className="form-group">
                     <label>Standort*</label>
-                    <select id="feld-area" value={formState.area} onChange={e => setFormState(p => ({...p, area: e.target.value}))}>
+                    <select {...rahmen('area')} value={formState.area} onChange={e => setFormState(p => ({...p, area: e.target.value}))}>
                         <option value="" disabled>Bitte wählen...</option>
                         {locations.map(a => <option key={a} value={a}>{a}</option>)}
                     </select>
-                    {errors.area && <span className="error-text">{errors.area}</span>}
+                    {fehlerText('area')}
                 </div>
                  <div className="form-group">
                     <label>Raum / Bereich*</label>
-                    <input id="feld-location" type="text" placeholder="z.B. Zimmer 100" value={formState.location} onChange={e => setFormState(p => ({...p, location: e.target.value}))} />
-                    {errors.location && <span className="error-text">{errors.location}</span>}
+                    <input {...rahmen('location')} type="text" placeholder="z.B. Zimmer 100" value={formState.location} onChange={e => setFormState(p => ({...p, location: e.target.value}))} />
+                    {fehlerText('location')}
                 </div>
                 <div className="form-group">
                     <label>Betreff*</label>
-                    <input id="feld-title" type="text" placeholder="Worum geht es?" value={formState.title} onChange={e => setFormState(p => ({...p, title: e.target.value}))} />
-                    {errors.title && <span className="error-text">{errors.title}</span>}
+                    <input {...rahmen('title')} type="text" placeholder="Worum geht es?" value={formState.title} onChange={e => setFormState(p => ({...p, title: e.target.value}))} />
+                    {fehlerText('title')}
                 </div>
                 <div className="form-group">
                     <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                       Beschreibung*
                       <MicButton value={formState.description} onChange={v => setFormState(p => ({ ...p, description: v }))} title="Per Sprache eingeben" />
                     </label>
-                    <textarea id="feld-description" placeholder="Bitte so genau wie möglich beschreiben." rows={5} value={formState.description} onChange={e => setFormState(p => ({...p, description: e.target.value}))}></textarea>
-                    {errors.description && <span className="error-text">{errors.description}</span>}
+                    <textarea {...rahmen('description')} placeholder="Bitte so genau wie möglich beschreiben." rows={5} value={formState.description} onChange={e => setFormState(p => ({...p, description: e.target.value}))}></textarea>
+                    {fehlerText('description')}
                 </div>
                  {appSettings.ticketCategories && appSettings.ticketCategories.length > 0 && (
                     <div className="form-group">
@@ -366,7 +380,7 @@ const NewTicketForm: React.FC<{
                 <div className="form-group" style={{ position: 'relative' }}>
                     <label>Gemeldet von*</label>
                     <input
-                        id="feld-reporter"
+                        {...rahmen('reporter')}
                         type="text"
                         placeholder="Vor- und Nachname"
                         value={formState.reporter}
@@ -377,7 +391,7 @@ const NewTicketForm: React.FC<{
                         autoCapitalize="off"
                     />
                     {vorschlagListe('name')}
-                    {errors.reporter && <span className="error-text">{errors.reporter}</span>}
+                    {fehlerText('reporter')}
                 </div>
                 <div className="form-group" style={{ position: 'relative' }}>
                     <label>E-Mail-Adresse*</label>
@@ -385,7 +399,7 @@ const NewTicketForm: React.FC<{
                         Für automatische Statusupdates zu Ihrer Meldung.
                     </p>
                     <input
-                        id="feld-reporter_email"
+                        {...rahmen('reporter_email')}
                         type="email"
                         placeholder="ihre.adresse@beispiel.de"
                         value={formState.reporter_email}
@@ -403,7 +417,7 @@ const NewTicketForm: React.FC<{
                             <b>{r.reporter_email}</b> übernehmen
                         </button>
                     ))}
-                    {errors.reporter_email && <span className="error-text">{errors.reporter_email}</span>}
+                    {fehlerText('reporter_email')}
                 </div>
                  <div className="form-group">
                     <label>Wunsch-Termin (unverbindlich)</label>
@@ -1094,6 +1108,10 @@ const Portal: React.FC<PortalProps> = ({ appSettings, onLogin, locations, onAddT
                     outline: none;
                     background: #eef1f6;
                     box-shadow: inset 0 0 0 2px rgba(179, 0, 12, 0.15);
+                }
+                .portal-form [aria-invalid="true"], .portal-form [aria-invalid="true"]:focus {
+                    background-color: #fdf4f4;
+                    box-shadow: inset 0 0 0 1.5px rgba(220, 53, 69, 0.6);
                 }
                 .portal-date-wrapper {
                     transition: all 0.2s;

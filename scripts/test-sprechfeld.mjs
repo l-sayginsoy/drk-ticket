@@ -147,6 +147,7 @@ const klick = async (p, text) => {
 };
 const sprich = async (p) => { await klick(p, 'Jetzt sprechen'); await warte(100); await klick(p, 'Fertig gesprochen'); };
 const werte = (p) => p.evaluate(() => Object.fromEntries(['reporter', 'area', 'location', 'title', 'description', 'reporter_email'].map((k) => [k, document.getElementById(`feld-${k}`).value])));
+const rot = (p) => p.$$eval('[aria-invalid="true"]', (l) => l.map((e) => e.id.replace('feld-', '')).join(','));
 const hat = (p, t, ms = 8000) => p.waitForFunction((x) => document.body.innerText.includes(x), { timeout: ms }, t).then(() => true, () => false);
 const vorschlaege = (p) => p.$$eval('.melder-vorschlaege li .mv-mail', (l) => l.map((e) => e.textContent));
 const bild = async (p, name) => { if (BILDER) await p.screenshot({ path: `${BILDER}/${name}.png` }); };
@@ -160,6 +161,7 @@ for (const [geraet, viewport] of [['Handy', HANDY], ['Computer', PC]]) {
   ki = GUT;
   const p = await seite({ viewport, bekannt: BEKANNT });
   await bild(p, `${geraet}-1-start`);
+  check(`${geraet}: leeres Formular ohne rote Rahmen`, (await rot(p)) === '');
   await sprich(p);
   await hat(p, 'Bitte kurz prüfen');
   let w = await werte(p);
@@ -169,6 +171,7 @@ for (const [geraet, viewport] of [['Handy', HANDY], ['Computer', PC]]) {
   check(`${geraet}: E-Mail bleibt leer, obwohl die Person bekannt ist`, w.reporter_email === '');
   check(`${geraet}: kein seitliches Überlaufen`, await p.evaluate(() => { const f = document.querySelector('.portal-form'); return f.scrollWidth <= f.clientWidth; }));
   await bild(p, `${geraet}-2-erkannt`);
+  check(`${geraet}: nur die fehlende E-Mail hat einen roten Rahmen`, (await rot(p)) === 'reporter_email', await rot(p));
 
   const davor = await ticketAnzahl();
   await klick(p, 'Meldung senden');
@@ -181,7 +184,7 @@ for (const [geraet, viewport] of [['Handy', HANDY], ['Computer', PC]]) {
   await warte(100);
   await klick(p, 'übernehmen');
   w = await werte(p);
-  check(`${geraet}: passende Adresse mit einem Tipp übernommen`, w.reporter_email === 'e.muster@example.org');
+  check(`${geraet}: passende Adresse mit einem Tipp übernommen, Rahmen weg`, w.reporter_email === 'e.muster@example.org' && (await rot(p)) === '');
   await klick(p, 'Meldung senden');
   check(`${geraet}: Meldung gesendet`, await hat(p, 'Meldung erfolgreich gesendet'));
   const id = await p.$eval('.success-ticket-id', (e) => e.textContent);
@@ -231,6 +234,9 @@ await p.browserContext().close();
 p = await seite({ viewport: PC });
 ki = { ...GUT, name: '' };
 await sprich(p); await hat(p, 'Bitte kurz prüfen');
+check('Name und E-Mail fehlen → beide rot', (await rot(p)) === 'reporter,reporter_email', await rot(p));
+await p.evaluate(() => document.getElementById('feld-reporter_email').scrollIntoView({ block: 'center' })); await warte(400);
+await bild(p, 'Computer-5-rahmen');
 await tippe(p, '#feld-reporter_email', 'neu@example.org');
 const davor = await ticketAnzahl();
 await klick(p, 'Meldung senden');

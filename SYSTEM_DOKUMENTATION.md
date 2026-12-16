@@ -523,6 +523,7 @@ Name, Standort, Raum, Betreff und Beschreibung. Darunter steht eine Liste zum Pr
 
 - **E-Mail setzt nie die KI.** Ist zum Namen auf diesem Gerät eine Adresse bekannt, erscheint sie als Knopf „… übernehmen“. Ohne Name und E-Mail wird nicht gesendet.
 - Erneutes Sprechen ersetzt nur, was das Sprechfeld selbst eingetragen hat. Von Hand Geändertes bleibt. Wechselt der Name, wird die E-Mail geleert.
+- **Roter Rahmen** (`aria-invalid`) an jedem Pflichtfeld, das nach dem Sprechen oder einem Sendeversuch noch fehlt oder nicht stimmt. Verschwindet sofort beim richtigen Ausfüllen. Im leeren Formular nie rot.
 - **Tempo:** Beim Öffnen des Formulars wird der Server geweckt (`{ aufwaermen: true }`). In einer Sprechpause (0,6 s) wird schon ausgewertet, höchstens dreimal je Aufnahme. „Fertig gesprochen“ zeigt dann meist sofort das Ergebnis.
 - **KI-Ausfall:** Der Text kommt in die Beschreibung, das Formular bleibt normal benutzbar.
 - Browser ohne Spracherkennung: kein Mikrofon-Knopf, Satz tippen und „Formular ausfüllen“.
