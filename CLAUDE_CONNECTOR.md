@@ -20,13 +20,13 @@ Person, Priorität und Termin nur nennen, wenn gewünscht. Sonst gelten die Rege
 
 ## Ausrollen
 
-1. Schlüssel erzeugen (landet in der Zwischenablage, gleich im Passwort-Manager sichern): `node scripts/claude-schluessel.mjs`
+1. Schlüssel erzeugen (landet im Mac-Schlüsselbund unter `haustechnik-claude`): `node scripts/claude-schluessel.mjs`
 2. Functions: `firebase deploy --only functions:sendBrevoMail,functions:checkBrevoHealth,functions:claudeConnector,functions:ueberfaelligErinnerung --project drk-facility-dashboard`
    (die ersten beiden gehören zu `mail-absichern`, worauf dieser Branch aufbaut, siehe `SICHERHEIT_UMBAU.md` Abschnitt 9)
 3. App: `claude-tickets` nach `main` mergen und pushen.
 4. In Claude am Computer (am Handy geht das Hinzufügen nicht, das Benutzen schon): Einstellungen → Connectors → eigenen Connector hinzufügen
    - Adresse: `https://europe-west3-drk-facility-dashboard.cloudfunctions.net/claudeConnector`
-   - Anmeldung über Kopfzeile (Request Header): Name `Authorization`, Wert = Zwischenablage (`Bearer drk_…`)
+   - Anmeldung über Kopfzeile (Request Header): Name `Authorization`, Wert = Schlüssel (`Bearer drk_…`). Erst die Adresse eintragen, dann den Schlüssel holen: `security find-generic-password -s haustechnik-claude -w | tr -d '\n' | pbcopy`
 5. Testen mit „Was ist überfällig?“ (liest nur).
 
 Schlüssel verloren oder Handy weg: Schritt 1 und `firebase deploy --only functions:claudeConnector …` wiederholen, der alte ist damit ungültig.
