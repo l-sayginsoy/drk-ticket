@@ -35,12 +35,12 @@ Serienaufträge (Routinen) · Brevo-E-Mails · Stale-Erinnerungen · **Interner 
 
 ## Zuletzt abgeschlossen
 
-### Session 16.12.2026 (2) – KI-Sprechfeld im Melder-Portal (Branch `portal-ki-sprechfeld`, Function live, App noch nicht ausgerollt)
+### Session 16.12.2026 (2) – KI-Sprechfeld im Melder-Portal (live)
 - Für alle Mitarbeitenden, ohne Anmeldung: `components/Sprechfeld.tsx` + `functions/portalSprache.js` (Gemini, EU, kein Schlüssel). **Nicht** mit dem Claude-Connector vermischen. Details: SYSTEM_DOKUMENTATION.md Kap. 14.
 - **Die KI setzt nie die E-Mail-Adresse.** Adressliste nur auf dem Gerät, nie zentral (ohne Anmeldung für jeden lesbar).
 
-### Session 16.12.2026 – Tickets per Sprache aus Claude + Überfällig-Warnung (Branch `claude-tickets`, noch nicht ausgerollt)
-- Claude-Connector `functions/claudeConnector.js`: nur lesen und neu anlegen. Details und Ausrollen: [CLAUDE_CONNECTOR.md](CLAUDE_CONNECTOR.md).
+### Session 16.12.2026 – Tickets per Sprache aus Claude + Überfällig-Warnung (live)
+- Claude-Connector `functions/claudeConnector.js`: nur lesen und neu anlegen. Verbinden in jedem Claude-Konto mit dem Haustechnik-Konto, nur Admins (`functions/claudeAnmeldung.js`). Details und Ausrollen: [CLAUDE_CONNECTOR.md](CLAUDE_CONNECTOR.md).
 - Zuweisung/Kategorie/Werktage gibt es doppelt: `App.tsx` UND `functions/ticketLogik.js`. Immer beide ändern, `scripts/test-claude.mjs` vergleicht.
 - Überfällig: roter Block für Techniker/Hauswirtschaft (`components/OverdueWarning.tsx`) und werktags 7 Uhr höchstens eine Mail pro Person (`functions/ueberfaelligMail.js`, nur ans Team). Die Stale-Erinnerung lässt Überfällige deshalb aus.
 - Veranstaltungs-Tickets sind jetzt am Termin der Aufgabe fällig, vorher „heute + Frist nach Priorität“.

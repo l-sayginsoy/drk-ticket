@@ -1141,6 +1141,7 @@ Ein Ticket kann **zurückgestellt** werden (Status `Zurückgestellt`), wenn es v
 - Nutzer-Wunsch: Zu viele überfällige Aufträge (11 von 21 offenen). Techniker und Hauswirtschaft sehen jetzt einen roten Block „Handlungsbedarf“ mit ihren überfälligen Aufträgen, dazu werktags um 7 Uhr eine Sammelmail. Die alte Erinnerung nach 5 Tagen ohne Aktivität lässt überfällige Aufträge aus, damit niemand zwei Mails zum selben Auftrag bekommt.
 - Fehler behoben: Aufgaben einer Veranstaltung bekamen als Fälligkeit „heute + Frist nach Priorität“ statt des Termins und wurden dadurch oft zu früh überfällig (`handleAddNewTicket` in `App.tsx`).
 - Tests: `scripts/test-claude.mjs` (32 Prüfungen im Emulator).
+- Anmeldung für den Connector mit dem Haustechnik-Konto statt Schlüssel (Nutzer-Wunsch: am Handy und mit wechselnden Claude-Konten nutzbar). Nur Administratoren, Melder ist die angemeldete Person. Technik: `CLAUDE_CONNECTOR.md`, Tests jetzt 49 Prüfungen.
 
 ### 16.12.2026 – Melder-Portal: KI-Sprechfeld, E-Mail-Vorschläge ab dem ersten Buchstaben
 

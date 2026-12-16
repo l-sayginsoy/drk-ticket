@@ -152,7 +152,7 @@ node scripts/migrate-auth.mjs passwoerter-entfernen --ja
 0. **Ausnahme Ali (4-Zeichen-Passwort):** Firebase verlangt mindestens 6 Zeichen. Auf Wunsch von Levent behält Ali sein kurzes Passwort. Der Client füllt Passwörter unter 6 Zeichen beim Anmelden mit `#` auf (`toAuthPassword` in `utils/loginName.ts`), sein Konto wurde mit dem aufgefüllten Passwort angelegt. Ein 4-Zeichen-Passwort ist schwach; Empfehlung: bei Gelegenheit verlängern. Die Verwaltung (Cloud Function) verlangt für neue Passwörter weiter mind. 6 Zeichen.
 
 1. **Ticketnummern sind erratbar** (5 Stellen, 30000–39999). Wer die Nummer kennt, kann das Ticket lesen (Titel, Beschreibung, Name, E-Mail, Fotos des Melders), eine Nachricht anhängen und ein abgeschlossenes Ticket wiedereröffnen. Das war schon bisher so, nur dass vorher *alle* Tickets für jeden lesbar waren. Besser wäre ein geheimes Token (siehe offene Frage 2).
-2. **Mail-Versand abgesichert (16.12.2026, Branch `mail-absichern`, Ausrollen siehe Abschnitt 9):** `sendBrevoMail` verschickt freie Mails nur noch für Angemeldete mit aktivem Rollenprofil. Ohne Anmeldung gibt es nur die Eingangsbestätigung; Empfänger und Text nimmt der Server aus dem gespeicherten Ticket. Restrisiko: Wer Meldungen mit fremder Adresse anlegt, löst je eine Bestätigung aus (höchstens 10 pro Adresse und 100 insgesamt am Tag).
+2. **Mail-Versand abgesichert (seit 16.12.2026 live, siehe Abschnitt 9):** `sendBrevoMail` verschickt freie Mails nur noch für Angemeldete mit aktivem Rollenprofil. Ohne Anmeldung gibt es nur die Eingangsbestätigung; Empfänger und Text nimmt der Server aus dem gespeicherten Ticket. Restrisiko: Wer Meldungen mit fremder Adresse anlegt, löst je eine Bestätigung aus (höchstens 10 pro Adresse und 100 insgesamt am Tag).
 2b. **Offen – unvollständige Meldung legt das Board lahm:** `isPortalNewTicket` verlangt kein `dueDate`. Ein anonym per Schnittstelle angelegtes Ticket ohne Fälligkeitsdatum lässt das Board bei allen Mitarbeitenden abstürzen, bis es gelöscht ist (im Emulator nachgestellt). Abhilfe: Pflichtfelder samt Typ in den Regeln verlangen und das Board gegen fehlende Daten absichern.
 3. **Zuweisung neuer Meldungen hängt an einem angemeldeten Browser** (siehe 2). Nachts/am Wochenende ohne offenes Board wartet die Meldung bis zur ersten Anmeldung. Alternative wäre ein Firestore-Trigger in Cloud Functions (größerer Umbau, die Zuweisungslogik liegt heute im Browser-Code).
 4. **Lesekosten:** Jede Regelauswertung liest das Rollenprofil (`users/{uid}`) mit. Pro Listener-Start und pro Schreibvorgang ein zusätzliches Dokument. Bei der Tageslimit-Datenbank (siehe CLAUDE.md, 20.06.2026) im Blick behalten; sollte klein bleiben.
@@ -176,7 +176,7 @@ node scripts/migrate-auth.mjs passwoerter-entfernen --ja
 - Server: `functions/userAdmin.js` (+ Eintrag in `functions/sendEmails.js`)
 - Skripte: `scripts/migrate-auth.mjs`, `scripts/backup-live.mjs`, `scripts/restore-doc.mjs`, `scripts/pruefen-anonym.mjs`, `scripts/lib/live.mjs`, `scripts/seed-emulator.mjs`, `scripts/e2e-emulator.mjs`, `scripts/test-user-admin.mjs`, `firebase.emulators.json`, `firebase.emulators.alt.json`
 
-## 9. Nachtrag 16.12.2026: Mail-Versand absichern (noch nicht ausgerollt)
+## 9. Nachtrag 16.12.2026: Mail-Versand absichern (seit 16.12.2026 live)
 
 Reihenfolge: **erst die Function, dann die App.** Die neue Function versteht auch die alte Form noch nicht neu geladener Portal-Seiten (nutzt daraus nur die Ticketnummer), es gibt also keine Lücke bei den Bestätigungen.
 
@@ -191,11 +191,11 @@ Rückfall: `git checkout 032f179 -- functions && firebase deploy --only function
 
 Im Emulator sendet die Function nie echte Mails, sondern an `127.0.0.1:5999`. Vor dem Browser-Test muss dort etwas antworten, sonst erscheint der Hinweis „Bestätigungs-Mail konnte nicht gesendet werden“.
 
-## 10. Nachtrag 16.12.2026: KI-Sprechfeld im Melder-Portal (Function live, App noch nicht)
+## 10. Nachtrag 16.12.2026: KI-Sprechfeld im Melder-Portal (live)
 
-Der Branch `portal-ki-sprechfeld` baut auf `claude-tickets` und `mail-absichern` auf. Reihenfolge:
+Reihenfolge:
 
-**Stand 16.12.2026:** Schritt 1 und 2 sind erledigt, die Function `portalSpracheAuswerten` ist live und mit 14 echten Sätzen geprüft. Das Portal im Netz nutzt sie erst nach Schritt 3.
+**Stand 16.12.2026:** Alle Schritte sind erledigt. Die Function `portalSpracheAuswerten` ist mit 14 echten Sätzen geprüft.
 
 1. Einmalig in der Google Cloud Console, Projekt `drk-facility-dashboard`: die Vertex AI API (`aiplatform.googleapis.com`) aktivieren und dem Dienstkonto der Functions die Rolle „Vertex AI User“ (`roles/aiplatform.user`) geben.
 2. `firebase deploy --only functions:portalSpracheAuswerten --project drk-facility-dashboard`

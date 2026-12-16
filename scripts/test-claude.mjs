@@ -19,13 +19,25 @@ const alle = async (c) => ((await (await fetch(`${FS_BASE}/${c}?pageSize=300`, {
   .map((d) => Object.fromEntries(Object.entries(d.fields).map(([k, v]) => [k, fromFs(v)])));
 const loeschen = (p) => fetch(`${FS_BASE}/${p}`, { method: 'DELETE', headers: owner });
 
-const URL_ = `http://127.0.0.1:5001/${PROJECT}/europe-west3/claudeConnector`;
+const URL_ = `http://${process.env.FUNCTIONS_EMULATOR_HOST || '127.0.0.1:5001'}/${PROJECT}/europe-west3/claudeConnector`;
 const roh = (body, key = 'drk_test', method = 'POST') => fetch(URL_, {
   method, headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...(key ? { Authorization: `Bearer ${key}` } : {}) },
   body: method === 'POST' ? JSON.stringify(body) : undefined,
 });
 const rpc = async (method, params = {}) => (await (await roh({ jsonrpc: '2.0', id: 1, method, params })).json());
 const ruf = async (name, args = {}) => { const r = await rpc('tools/call', { name, arguments: args }); return { text: r.result?.content?.[0]?.text || JSON.stringify(r), err: !!r.result?.isError || !!r.error }; };
+
+// Anmeldung wie Claude: registrieren, Formular absenden, Code tauschen
+const { createHash, randomBytes } = await import('node:crypto');
+const CB = 'https://claude.ai/api/mcp/auth_callback';
+const anfrage = (verifier, mehr = {}) => ({ response_type: 'code', client_id: 'claude', redirect_uri: CB, code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', state: 's"1', ...mehr });
+const form = (pfad, daten) => fetch(URL_ + pfad, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(daten) });
+const einloggen = async (name, passwort = 'Test-1234') => {
+  const v = randomBytes(32).toString('base64url');
+  const r = await form('/claude/authorize', { ...anfrage(v), name, passwort });
+  const ziel = r.headers.get('location');
+  return { v, status: r.status, html: ziel ? '' : await r.text(), ziel, code: ziel && new URL(ziel).searchParams.get('code') };
+};
 
 // --- Ausgangslage ---
 const users = (await getDocRaw('app_data/facility-management-users')).data.value;
@@ -47,6 +59,54 @@ check('Anmeldung liefert Anleitung', /ein Ticket je Arbeit/.test(init.result?.in
 const tools = (await rpc('tools/list')).result?.tools?.map((t) => t.name).sort().join();
 check('genau vier Werkzeuge', tools === 'stammdaten_lesen,tickets_anlegen,ueberfaellige_anzeigen,veranstaltung_anlegen', tools);
 check('Stammdaten zeigen Abwesenheit', /Ali Najafi \(techniker, ABWESEND\)/.test((await ruf('stammdaten_lesen')).text));
+
+// --- Anmeldung mit dem Haustechnik-Konto ---
+const { loginEmailFor } = require('./userAdmin.js');
+for (const [name, role] of [['Carlo', 'admin'], ['Heiko Saupert', 'techniker']]) {
+  const r = await (await fetch(`http://${process.env.FIREBASE_AUTH_EMULATOR_HOST || '127.0.0.1:9099'}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=test`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: loginEmailFor(name), password: 'Test-1234', returnSecureToken: true }) })).json();
+  await writeDoc(`users/${r.localId}`, { name, role, active: true }, null);
+}
+const offen = await roh({}, null);
+check('401 nennt die Anmelde-Beschreibung', /resource_metadata="https:\/\/drk-facility-dashboard\.web\.app\/\.well-known\/oauth-protected-resource\/claude"/.test(offen.headers.get('www-authenticate') || ''));
+const prm = await (await fetch(`${URL_}/.well-known/oauth-protected-resource/claude`)).json();
+const asm = await (await fetch(`${URL_}/.well-known/oauth-authorization-server`)).json();
+check('Beschreibungen vollständig', prm.resource === 'https://drk-facility-dashboard.web.app/claude' && prm.authorization_servers[0] === asm.issuer && asm.code_challenge_methods_supported[0] === 'S256' && !!asm.registration_endpoint);
+const reg = (u) => fetch(`${URL_}/claude/register`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ redirect_uris: [u] }) });
+check('Claude darf sich registrieren, Fremde nicht', (await reg(CB)).status === 201 && (await reg('https://boese.example/cb')).status === 400);
+const zeige = (q) => fetch(`${URL_}/claude/authorize?${new URLSearchParams(q)}`, { redirect: 'manual' });
+check('fremde Rückleitung abgelehnt, ohne Weiterleitung', (await zeige(anfrage('x', { redirect_uri: 'https://boese.example/cb' }))).status === 400);
+check('ohne PKCE abgelehnt', (await zeige(anfrage('x', { code_challenge_method: 'plain' }))).status === 400);
+const fseite = await (await zeige(anfrage('x', { state: '"><script>1</script>' }))).text();
+check('Formular erscheint, Eingaben entschärft', fseite.includes('Anmelden und verbinden') && !fseite.includes('<script>'));
+let a = await einloggen('Carlo', 'falsch-1');
+check('falsches Passwort abgelehnt', a.status === 401 && !a.code && /ungültig/.test(a.html) && !a.html.includes('falsch-1'));
+a = await einloggen('Heiko Saupert');
+check('Techniker abgelehnt', a.status === 401 && !a.code && /nur für Administratoren/.test(a.html));
+a = await einloggen('Carlo');
+check('Admin: zurück zu Claude mit Code', a.status === 303 && a.ziel.startsWith(CB) && !!a.code && new URL(a.ziel).searchParams.get('state') === 's"1', a.html.slice(0, 200));
+const tausch = (c, v) => form('/claude/token', { grant_type: 'authorization_code', code: c, code_verifier: v, redirect_uri: CB, client_id: 'claude' });
+check('Code mit falschem Nachweis wertlos', (await tausch(a.code, 'falsch')).status === 400 && (await tausch(a.code, a.v)).status === 400);
+a = await einloggen('carlo');
+const tk = await (await tausch(a.code, a.v)).json();
+check('Code gegen Token getauscht, nur einmal', !!tk.access_token && !!tk.refresh_token && (await tausch(a.code, a.v)).status === 400);
+const liste = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'tickets_anlegen', arguments: { tickets: [{ titel: 'Anmeldetest', ort: 'Zimmer 103' }] } } };
+check('Anlegen mit Token', (await roh(liste, tk.access_token)).status === 200);
+const at = (await alle('tickets')).find((x) => x.title === 'Anmeldetest');
+check('Melder ist die angemeldete Person', at?.reporter === 'Carlo', at?.reporter);
+if (at) await loeschen(`tickets/${at.id}`);
+check('Refresh-Token ist kein Zugriffstoken', (await roh(liste, tk.refresh_token)).status === 401);
+const neu = (r) => form('/claude/token', { grant_type: 'refresh_token', refresh_token: r, client_id: 'claude' });
+const tk2 = await (await neu(tk.refresh_token)).json();
+check('Verlängern liefert neue Tokens', !!tk2.access_token && tk2.refresh_token !== tk.refresh_token && (await roh({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, tk2.access_token)).status === 200);
+check('Tokens nicht im Klartext gespeichert', !JSON.stringify(await (await fetch(`${FS_BASE}/claude_auth?pageSize=300`, { headers: owner })).json()).includes(tk2.access_token));
+const abl = createHash('sha256').update(tk.access_token).digest('hex');
+await writeDoc(`claude_auth/${abl}`, { ...(await getDocRaw(`claude_auth/${abl}`)).data, bis: Date.now() - 1 }, null);
+check('abgelaufenes Token abgelehnt', (await roh(liste, tk.access_token)).status === 401);
+const uid = (await getDocRaw(`claude_auth/${createHash('sha256').update(tk2.access_token).digest('hex')}`)).data.uid;
+const profil = (await getDocRaw(`users/${uid}`)).data;
+await writeDoc(`users/${uid}`, { ...profil, active: false }, null);
+check('gesperrtes Konto verliert Zugang sofort', (await roh(liste, tk2.access_token)).status === 401 && (await neu(tk2.refresh_token)).status === 400);
+await writeDoc(`users/${uid}`, profil, null);
 
 // --- Meldungen ---
 let r = await ruf('tickets_anlegen', { tickets: [
