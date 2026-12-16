@@ -113,7 +113,7 @@ export default function Sprechfeld({ onVorschlag, onAusfall, onBusy, angaben }: 
           ))}
         </div>
       )}
-      <p className="sprechfeld-klein">Der Text wird zum Ausfüllen von einer KI bei Google in der EU verarbeitet. Bitte nennen Sie keine Namen oder Krankheiten von Bewohnern.</p>
+      <p className="sprechfeld-klein">Eine KI hilft beim Ausfüllen. Bitte nennen Sie keine Namen oder Krankheiten von Bewohnern.</p>
     </div>
   );
 }
