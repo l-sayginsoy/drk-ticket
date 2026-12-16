@@ -63,12 +63,21 @@ r = await call({ text: SATZ });
 check('nicht gesagter Name und unbekannter Standort werden leer', r.ok && r.daten.name === '' && r.daten.standort === '');
 ki = { ...GUT, name: 5, stelle: null, betreff: ['x'], beschreibung: {} };
 r = await call({ text: SATZ });
-check('falsche Datentypen werden leer, Beschreibung = gesprochener Text', r.ok && r.daten.name === '' && r.daten.stelle === '' && r.daten.betreff === '' && r.daten.beschreibung === SATZ);
+check('falsche Datentypen werden leer, Beschreibung = gesprochener Text', r.ok && r.daten.name === '' && r.daten.stelle === 'Untergeschoss' && r.daten.betreff === '' && r.daten.beschreibung === SATZ);
 for (const [nr, ort] of [['112', 'Schlosspark'], ['214', 'Ebertpark'], ['305', 'Rheinufer'], ['401', 'An den Seen']]) {
   ki = { ...GUT, name: '', standort: 'unbekannt', stelle: `Zimmer ${nr}` };
   r = await call({ text: `In Zimmer ${nr} tropft der Wasserhahn` });
   check(`Zimmer ${nr} → ${ort}`, r.daten?.standort === ort, r.daten?.standort);
 }
+ki = { ...GUT, name: '', standort: 'unbekannt', stelle: 'Zimmer 112 Bad' };
+r = await call({ text: 'Im Zimmer hundertzwölf im Bad ist der Spiegel locker' });
+check('ausgesprochene Zimmernummer → Standort', r.daten?.standort === 'Schlosspark', r.daten?.standort);
+ki = { ...GUT, standort: 'Ebertpark', stelle: 'Zimmer Bad' };
+r = await call({ text: 'Ebertpark im Zimmer im Bad ist das Licht kaputt' });
+check('„Zimmer Bad“ ohne Nummer → „Bad“', r.daten?.stelle === 'Bad', r.daten?.stelle);
+ki = { ...GUT, standort: 'Ebertpark', stelle: '' };
+r = await call({ text: 'Im Ebertpark ist das Licht kaputt' });
+check('Wohnbereich ohne Raum → Raum bleibt offen', r.daten?.stelle === '', r.daten?.stelle);
 ki = { ...GUT, standort: 'Küche' };
 r = await call({ text: 'In der Küche unter Zimmer 214 tropft es' });
 check('ausdrücklich genannter Standort geht vor Zimmernummer', r.daten?.standort === 'Küche');

@@ -32,9 +32,9 @@ const anweisung = (orte) => `Du füllst ein Meldeformular für die Haustechnik e
 Felder:
 - name: Vor- und Nachname der Person, die meldet (z. B. nach "Ich bin" oder "Hier ist"). Nie der Name eines Bewohners. Sonst leer.
 - standort: genau einer aus dieser Liste: ${orte.join(' | ')}. Nur wenn er genannt ist oder eindeutig passt, sonst "${OFFEN}".
-- stelle: genaue Stelle, z. B. "Zimmer 214 Bad" oder "Lagerhalle". Sonst leer.
+- stelle: genaue Stelle, z. B. "Zimmer 214 Bad" oder "Lagerhalle". Zimmernummern als Ziffern. Wurde ein Zimmer ohne Nummer genannt, nur den Rest nehmen, z. B. "Bad". Sonst leer.
 - betreff: kurze Überschrift mit 2 bis 6 Wörtern, z. B. "Lampe defekt".
-- beschreibung: was kaputt ist oder gebraucht wird in ganzen Sätzen, ohne Begrüßung und ohne den Namen der meldenden Person. Alle genannten Einzelheiten behalten und nichts dazu erfinden.
+- beschreibung: was kaputt ist oder gebraucht wird in ganzen Sätzen, ohne Begrüßung und ohne den Namen der meldenden Person. Alle genannten Einzelheiten behalten, auch Dringlichkeit, und nichts dazu erfinden.
 Was nicht gesagt wurde, bleibt leer. Antworte auf Deutsch.`;
 
 const frageKi = async (text, orte) => {
@@ -82,13 +82,18 @@ const pruefe = (antwort, text, orte) => {
 
   // Standort nur aus der echten Liste. Wurde keiner ausdrücklich genannt, entscheidet die Zimmernummer.
   let standort = orte.includes(antwort.standort) ? antwort.standort : '';
-  const zimmer = bereichAusZimmer(text);
+  // Ausgesprochene Nummern („hundertzwölf“) stehen erst in der Stelle der KI als Ziffern.
+  const zimmer = bereichAusZimmer(text) || bereichAusZimmer(lies('stelle'));
   if (orte.includes(zimmer) && !(standort && gesagt.includes(klein(standort)))) standort = zimmer;
+
+  // „Zimmer Bad“ ohne Nummer → „Bad“. Küche, Wäscherei usw. sind selbst schon die Stelle (Pflichtfeld im Formular).
+  const stelle = lies('stelle').replace(/\s+/g, ' ').replace(/^Zimmer (?=(?:Bad|Badezimmer|WC|Toilette)\b)/i, '');
+  const istWohnbereich = Object.values(WOHNBEREICH).includes(standort);
 
   return {
     name: nameOk ? name : '',
     standort,
-    stelle: lies('stelle').replace(/\s+/g, ' '),
+    stelle: stelle || (istWohnbereich ? '' : standort),
     betreff: lies('betreff').replace(/\s+/g, ' '),
     beschreibung: lies('beschreibung') || text,
   };

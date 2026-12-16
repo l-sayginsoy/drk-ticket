@@ -35,7 +35,7 @@ Serienaufträge (Routinen) · Brevo-E-Mails · Stale-Erinnerungen · **Interner 
 
 ## Zuletzt abgeschlossen
 
-### Session 16.12.2026 (2) – KI-Sprechfeld im Melder-Portal (Branch `portal-ki-sprechfeld`, noch nicht ausgerollt)
+### Session 16.12.2026 (2) – KI-Sprechfeld im Melder-Portal (Branch `portal-ki-sprechfeld`, Function live, App noch nicht ausgerollt)
 - Für alle Mitarbeitenden, ohne Anmeldung: `components/Sprechfeld.tsx` + `functions/portalSprache.js` (Gemini, EU, kein Schlüssel). **Nicht** mit dem Claude-Connector vermischen. Details: SYSTEM_DOKUMENTATION.md Kap. 14.
 - **Die KI setzt nie die E-Mail-Adresse.** Adressliste nur auf dem Gerät, nie zentral (ohne Anmeldung für jeden lesbar).
 
