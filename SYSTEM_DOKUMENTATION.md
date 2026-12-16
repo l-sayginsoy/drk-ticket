@@ -1158,5 +1158,5 @@ Ein Ticket kann **zurückgestellt** werden (Status `Zurückgestellt`), wenn es v
 
 - Nutzer-Wunsch: In „Neues Ticket“ soll das Einsprechen genauso gehen wie im Melder-Portal. Einzelheiten in Kapitel 14.
 - Fehler behoben: Am Handy blieb das Menü offen und verdeckte das Formular „Neues Ticket“ (`App.tsx`, `onNewTicketClick`).
-- Hinweis unter dem Sprechfeld verständlicher: „Eine KI hilft beim Ausfüllen.“
+- Hinweis unter dem Sprechfeld auf Nutzer-Wunsch: „Sprechen Sie ganz frei. Eine KI macht daraus eine ordentliche Meldung.“ Der frühere Zusatz zu Bewohnern ist bewusst weg, weil er verwirrte.
 - Tests: `scripts/test-sprechfeld.mjs` prüft jetzt auch Techniker (Handy) und Admin (Computer), 84 Prüfungen.

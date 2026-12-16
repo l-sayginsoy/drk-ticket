@@ -148,7 +148,7 @@ export default function Sprechfeld({ onVorschlag, onAusfall, onBusy, angaben,
           ))}
         </div>
       )}
-      <p className="sprechfeld-klein">Eine KI hilft beim Ausfüllen.</p>
+      <p className="sprechfeld-klein">Sprechen Sie ganz frei. Eine KI macht daraus eine ordentliche Meldung.</p>
     </div>
   );
 }
