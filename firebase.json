@@ -74,6 +74,10 @@
       }
     ],
     "rewrites": [
+      { "source": "/claude", "function": { "functionId": "claudeConnector", "region": "europe-west3" } },
+      { "source": "/claude/**", "function": { "functionId": "claudeConnector", "region": "europe-west3" } },
+      { "source": "/.well-known/oauth-protected-resource{,/**}", "function": { "functionId": "claudeConnector", "region": "europe-west3" } },
+      { "source": "/.well-known/oauth-authorization-server{,/**}", "function": { "functionId": "claudeConnector", "region": "europe-west3" } },
       {
         "source": "**",
         "destination": "/index.html"

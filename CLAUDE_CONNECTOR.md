@@ -24,15 +24,24 @@ Person, Priorität und Termin nur nennen, wenn gewünscht. Sonst gelten die Rege
 2. Functions: `firebase deploy --only functions:sendBrevoMail,functions:checkBrevoHealth,functions:claudeConnector,functions:ueberfaelligErinnerung --project drk-facility-dashboard`
    (die ersten beiden gehören zu `mail-absichern`, worauf dieser Branch aufbaut, siehe `SICHERHEIT_UMBAU.md` Abschnitt 9)
 3. App: `claude-tickets` nach `main` mergen und pushen.
-4. In Claude am Computer (am Handy geht das Hinzufügen nicht, das Benutzen schon): Einstellungen → Connectors → eigenen Connector hinzufügen
-   - Adresse: `https://europe-west3-drk-facility-dashboard.cloudfunctions.net/claudeConnector`
-   - Anmeldung über Kopfzeile (Request Header): Name `Authorization`, Wert = Schlüssel (`Bearer drk_…`). Erst die Adresse eintragen, dann den Schlüssel holen: `security find-generic-password -s haustechnik-claude -w | tr -d '\n' | pbcopy`
-5. Testen mit „Was ist überfällig?“ (liest nur).
+4. In Claude verbinden, siehe unten.
 
-Schlüssel verloren oder Handy weg: Schritt 1 und `firebase deploy --only functions:claudeConnector …` wiederholen, der alte ist damit ungültig.
+## In Claude verbinden (einmal pro Claude-Konto)
+
+Am Computer, danach geht es mit demselben Claude-Konto auch am Handy. Welches Claude-Konto, ist egal.
+
+1. Einstellungen → Connectors → eigenen Connector hinzufügen, Adresse `https://drk-facility-dashboard.web.app/claude`, sonst nichts ausfüllen
+2. „Verbinden“ und mit dem Haustechnik-Konto anmelden (nur Administratoren). Dieses Konto steht als Melder im Ticket.
+
+Anderes Claude-Konto: dort dieselben zwei Schritte. Nach 90 Tagen ohne Benutzung oder nach einem neuen Haustechnik-Passwort einmal neu verbinden.
+Handy verloren: Haustechnik-Passwort ändern, spätestens nach 1 Stunde ist der Zugang zu. Konto sperren wirkt sofort.
+
+**Claude Code auf Levents Mac** nutzt stattdessen den Schlüssel aus dem Schlüsselbund (`claude mcp get haustechnik`). Neuer Schlüssel: Schritt 1 und `firebase deploy --only functions:claudeConnector …`, der alte ist damit ungültig.
 
 ## Technik
 
 - `functions/claudeConnector.js` (MCP-Server, zustandslos), `functions/ticketLogik.js` (Zuweisung, Kategorie, Werktage als Kopie aus `App.tsx`)
+- Anmeldung: `functions/claudeAnmeldung.js` (OAuth mit PKCE), Ablage `claude_auth/` nur mit Hash-Werten, für Browser gesperrt. Rückleitung nur zu claude.ai und claude.com. Claude sieht das Passwort nie.
+- Adressen laufen über die Weiterleitungen in `firebase.json`, sie müssen vor `**` stehen.
 - Test: `scripts/test-claude.mjs`, Anleitung im Kopf der Datei. Er vergleicht die Regeln auch mit `App.tsx`.
 - Listenabfragen nicht in Transaktionen verschieben, die Enterprise-Edition im Emulator lehnt sie ab.

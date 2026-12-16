@@ -140,3 +140,5 @@ exports.adminManageUser = onCall({ region: 'europe-west3', cors: true }, async (
 
   throw new HttpsError('invalid-argument', 'Unbekannte Aktion.');
 });
+
+exports.loginEmailFor = loginEmailFor;

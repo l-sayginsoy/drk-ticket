@@ -1,11 +1,13 @@
 // Claude-Connector: Tickets und Veranstaltungen per Sprache aus Claude anlegen (Handy, Web, Desktop, Claude Code).
-// Remote-MCP-Server. Zugang nur mit dem persönlichen Schlüssel im Kopfzeilenfeld `Authorization: Bearer …`;
+// Remote-MCP-Server. Zwei Zugänge: Anmeldung mit dem Haustechnik-Konto (claudeAnmeldung.js, Adresse …web.app/claude) oder
+// für Claude Code auf dem Mac der persönliche Schlüssel im Kopfzeilenfeld `Authorization: Bearer …`;
 // auf dem Server liegt davon nur der SHA-256-Wert (CLAUDE_KEY_HASH in functions/.env, siehe scripts/claude-schluessel.mjs).
 // Bewusst klein: lesen und NEU anlegen. Nichts hier kann Tickets ändern, abschließen oder löschen.
 const { createHash, timingSafeEqual, randomInt } = require('crypto');
 const { onRequest } = require('firebase-functions/v2/https');
 const { initializeApp, getApp } = require('firebase-admin/app');
 const { getFirestore } = require('firebase-admin/firestore');
+const { getAuth } = require('firebase-admin/auth');
 const { McpServer } = require('@modelcontextprotocol/sdk/server/mcp.js');
 const { StreamableHTTPServerTransport } = require('@modelcontextprotocol/sdk/server/streamableHttp.js');
 const { z } = require('zod');
@@ -13,17 +15,18 @@ const L = require('./ticketLogik');
 
 const DB_ID = 'ai-studio-e01f0d33-f3e7-4c71-8027-b8f472b6f9ef';
 const PORTAL = 'https://drk-facility-dashboard.web.app';
-const MELDER = 'Levent';
+const SCHLUESSEL_PERSON = 'Levent';
 let adminApp;
 try { adminApp = getApp(); } catch { adminApp = initializeApp(); }
 const db = () => getFirestore(adminApp, DB_ID);
+const anmeldung = require('./claudeAnmeldung')(db, () => getAuth(adminApp));
 
 /** Fehler, den Claude dem Nutzer erklären soll (es wurde nichts gespeichert). */
 class Hinweis extends Error {}
 
-const schluesselOk = (req) => {
+const bearer = (req) => String(req.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
+const schluesselOk = (ist) => {
   const soll = Buffer.from(process.env.CLAUDE_KEY_HASH || '', 'hex');
-  const ist = String(req.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
   if (soll.length !== 32 || !ist) return false;
   return timingSafeEqual(soll, createHash('sha256').update(ist).digest());
 };
@@ -82,7 +85,7 @@ const baueTicket = (felder, heute, users) => {
   const person = users.find((u) => u.name === felder.technician);
   const abwesend = person?.availability?.status === 'Abwesend';
   return {
-    reporter: MELDER, notes: [], photos: [], hasNewNoteFromReporter: false, is_emergency: false, isNew: true, autoAssigned: false,
+    notes: [], photos: [], hasNewNoteFromReporter: false, is_emergency: false, isNew: true, autoAssigned: false,
     entryDate: heute.de, entryTime: heute.zeit, status: 'Offen', ...felder,
     ...(abwesend ? {
       status: 'Zurückgestellt', parkedForReturnOf: person.name, parkedAt: heute.iso,
@@ -116,7 +119,7 @@ const pruefeDatum = (iso, was, heuteIso) => {
   return iso;
 };
 
-const ticketsAnlegen = (eingaben) => nacheinander(async (tx) => {
+const ticketsAnlegen = (eingaben, melder) => nacheinander(async (tx) => {
   const heute = L.jetzt();
   const { users, settings, orte } = await ladeStammdaten(tx);
   const offene = (await db().collection('tickets').get()).docs.map((d) => d.data());
@@ -137,7 +140,7 @@ const ticketsAnlegen = (eingaben) => nacheinander(async (tx) => {
     const gewuenscht = e.bearbeiter ? finde(e.bearbeiter, users.map((u) => u.name), 'Bearbeiter') : null;
     const technician = gewuenscht || L.assignTicket({ title: e.titel, description: beschreibung }, users, geplant, settings.routingRules || [], settings.learnedRouting);
     const t = baueTicket({
-      ticketType: 'reactive', origin: 'manual', title: e.titel.trim(), description: beschreibung, area: bereich, location: ort, categoryId, technician,
+      ticketType: 'reactive', origin: 'manual', reporter: melder, title: e.titel.trim(), description: beschreibung, area: bereich, location: ort, categoryId, technician,
       autoAssigned: !gewuenscht && technician !== 'N/A',
       priority: e.prioritaet || L.bestimmePrioritaet(text, categoryId, settings),
       dueDate: L.isoToDe(e.faellig_am ? pruefeDatum(e.faellig_am, e.titel, heute.iso) : L.plusWerktage(heute.iso, 2)),
@@ -227,7 +230,7 @@ const datum = z.string().describe('JJJJ-MM-TT');
 const uhrzeit = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).describe('HH:MM');
 const prio = z.enum(['Hoch', 'Mittel', 'Niedrig']);
 
-const baueServer = () => {
+const baueServer = (melder) => {
   const server = new McpServer({ name: 'haustechnik-tickets', title: 'DRK Haustechnik Tickets', version: '1.0.0' }, { instructions: ANLEITUNG });
   const tool = (name, config, fn) => server.registerTool(name, config, async (args) => {
     try {
@@ -259,7 +262,7 @@ const baueServer = () => {
         faellig_am: datum.optional().describe('JJJJ-MM-TT, nur wenn der Nutzer einen Termin nennt'),
       })).min(1).max(30),
     },
-  }, ({ tickets }) => ticketsAnlegen(tickets));
+  }, ({ tickets }) => ticketsAnlegen(tickets, melder));
 
   tool('veranstaltung_anlegen', {
     title: 'Veranstaltung anlegen', annotations: anlegen,
@@ -287,10 +290,14 @@ const baueServer = () => {
 };
 
 exports.claudeConnector = onRequest({ region: 'europe-west3', invoker: 'public', maxInstances: 3 }, async (req, res) => {
-  if (!schluesselOk(req)) { res.set('WWW-Authenticate', 'Bearer').status(401).json({ error: 'unauthorized' }); return; }
+  if (await anmeldung.route(req, res)) return;
+  res.set('Cache-Control', 'no-store');
+  const token = bearer(req);
+  const melder = schluesselOk(token) ? SCHLUESSEL_PERSON : await anmeldung.person(token);
+  if (!melder) { res.set('WWW-Authenticate', anmeldung.WWW_AUTHENTICATE).status(401).json({ error: 'unauthorized' }); return; }
   if (req.method !== 'POST') { res.set('Allow', 'POST').status(405).json({ error: 'method_not_allowed' }); return; }
   // Zustandslos: jede Anfrage bekommt einen frischen Server, passend zu Cloud Functions
-  const server = baueServer();
+  const server = baueServer(melder);
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   res.on('close', () => { void transport.close(); void server.close(); });
   await server.connect(transport);
