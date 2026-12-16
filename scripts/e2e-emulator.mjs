@@ -41,9 +41,8 @@ try {
   await selects[0].select('Schlosspark');
   await melder.type('input[placeholder="z.B. Zimmer 100"]', 'Raum 7');
   await melder.type('input[placeholder="Worum geht es?"]', 'Wasserhahn tropft');
-  await melder.type('textarea', 'Der Wasserhahn im Bad tropft seit gestern.');
-  const textInputs = await melder.$$('input[type="text"]');
-  await textInputs[textInputs.length - 1].type('Erika Musterfrau');
+  await melder.type('#feld-description', 'Der Wasserhahn im Bad tropft seit gestern.');
+  await melder.type('#feld-reporter', 'Erika Musterfrau');
   await melder.type('input[type="email"]', 'erika@example.org');
   await clickText(melder, 'button', 'Meldung senden');
   await sleep(4000);

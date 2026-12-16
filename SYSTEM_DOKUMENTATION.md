@@ -516,22 +516,42 @@ Die Funktion `getLastActivity(ticket)` bestimmt das Datum der letzten Aktion:
 | Ticket wieder öffnen | Abgeschlossenes Ticket kann vom Melder wiedereröffnet werden |
 | Nachrichten schreiben | Melder kann Notizen/Nachrichten zu eigenem Ticket hinzufügen |
 
-### Autocomplete für Name + E-Mail (Stand 08.09.2026)
+### KI-Sprechfeld (Stand 16.12.2026)
+
+Oben im Formular „Meldung erstellen“ (nicht auf der Eingangsseite). Melder sprechen oder tippen einen Satz, die KI füllt
+Name, Standort, Raum, Betreff und Beschreibung. Darunter steht eine Liste zum Prüfen, Antippen springt zum Feld.
+
+- **E-Mail setzt nie die KI.** Ist zum Namen auf diesem Gerät eine Adresse bekannt, erscheint sie als Knopf „… übernehmen“. Ohne Name und E-Mail wird nicht gesendet.
+- Erneutes Sprechen ersetzt nur, was das Sprechfeld selbst eingetragen hat. Von Hand Geändertes bleibt. Wechselt der Name, wird die E-Mail geleert.
+- **KI-Ausfall:** Der Text kommt in die Beschreibung, das Formular bleibt normal benutzbar.
+- Browser ohne Spracherkennung: kein Mikrofon-Knopf, Satz tippen und „Formular ausfüllen“.
+- Dateien: `components/Sprechfeld.tsx`, `components/MicButton.tsx` (`gross`, `onFinish`, `onError`), `functions/portalSprache.js`.
+
+**Function `portalSpracheAuswerten`** (europe-west3, ohne Anmeldung erreichbar):
+- Google Gemini `gemini-3.1-flash-lite` über Vertex AI im eigenen Google-Projekt, Verarbeitung am EU-Standort `eu`. Anmeldung über das Dienstkonto, kein Schlüssel.
+- Liefert nur Vorschläge, legt kein Ticket an. Höchstens 2000 Zeichen und 300 Auswertungen am Tag (`mail_server/ki-JJJJ-MM-TT`, für Browser gesperrt).
+- Standort nur aus `app_data/portal-public`, Name nur wenn er wirklich gesagt wurde, sonst leer. Zimmer 1xx Schlosspark, 2xx Ebertpark, 3xx Rheinufer, 4xx An den Seen, außer ein Standort wurde ausdrücklich genannt.
+- Text und Namen stehen nicht im Server-Protokoll.
+- Hat nichts mit dem Claude-Connector (`functions/claudeConnector.js`, nur Admin) zu tun. Nicht vermischen.
+
+**Datenschutz:** Der Text samt Name geht an Google (EU). Beim Sprechen kann der Browser den Ton an seinen Hersteller senden, das gilt für jeden Mikrofon-Knopf der App. Unter dem Feld steht die Bitte, keine Bewohner zu nennen.
+
+### Autocomplete für Name + E-Mail (Stand 16.12.2026)
 
 An gemeinsam genutzten PCs an den Stützpunkten tippen viele verschiedene Mitarbeiter Tickets.
 Um die Eingabe zu erleichtern, merkt sich der Browser auf jedem Gerät die bisher eingetragenen Melder.
 
 **Verhalten:**
 - Felder „Gemeldet von" und „E-Mail" starten **leer** (kein automatisches Vorausfüllen).
-- Sobald mindestens 2 Zeichen im Name-Feld stehen, erscheint ein **Dropdown** mit passenden Vorschlägen
-  (Name + E-Mail-Adresse darunter).
-- Klick auf einen Vorschlag → **beide Felder** werden ausgefüllt.
-- Tippt man danach weiter im Name-Feld, wird die E-Mail **sofort wieder geleert** — Garantie: die
-  E-Mail-Adresse kann nur über einen vollständig ausgewählten Vorschlag ins Formular kommen.
+- Ab dem **ersten Buchstaben** erscheint im Name-Feld **und im E-Mail-Feld** ein Dropdown mit passenden Vorschlägen
+  (Name + E-Mail-Adresse darunter, `utils/melderVorschlaege.ts`).
+- Klick auf einen Vorschlag → **beide Felder** werden ausgefüllt. Im E-Mail-Feld bleibt ein schon eingetragener Name stehen.
+- Tippt man danach weiter im Name-Feld, wird die E-Mail **sofort wieder geleert**, damit nie die
+  Adresse einer anderen Person stehen bleibt.
 - Die E-Mail kann nach der Auswahl manuell überschrieben werden.
 
 **Liste:**
-- Speicherort: `localStorage` (`REPORTER_PROFILE_KEY`), nur im Browser des jeweiligen Geräts.
+- Speicherort: `localStorage` (`REPORTER_PROFILE_KEY`), nur im Browser des jeweiligen Geräts. **Bewusst nicht zentral:** ohne Anmeldung könnte jeder die Liste auslesen (Nutzer-Entscheidung 16.12.2026).
 - Nach jedem erfolgreichen Einreichen wird der Melder in die Liste aufgenommen (max. 100 Einträge,
   neueste zuerst, Duplikate werden aktualisiert).
 - Die Liste wächst automatisch — nach ein paar Wochen kennt jeder PC die häufigsten Melder.
@@ -1119,3 +1139,11 @@ Ein Ticket kann **zurückgestellt** werden (Status `Zurückgestellt`), wenn es v
 - Nutzer-Wunsch: Zu viele überfällige Aufträge (11 von 21 offenen). Techniker und Hauswirtschaft sehen jetzt einen roten Block „Handlungsbedarf“ mit ihren überfälligen Aufträgen, dazu werktags um 7 Uhr eine Sammelmail. Die alte Erinnerung nach 5 Tagen ohne Aktivität lässt überfällige Aufträge aus, damit niemand zwei Mails zum selben Auftrag bekommt.
 - Fehler behoben: Aufgaben einer Veranstaltung bekamen als Fälligkeit „heute + Frist nach Priorität“ statt des Termins und wurden dadurch oft zu früh überfällig (`handleAddNewTicket` in `App.tsx`).
 - Tests: `scripts/test-claude.mjs` (32 Prüfungen im Emulator).
+
+### 16.12.2026 – Melder-Portal: KI-Sprechfeld, E-Mail-Vorschläge ab dem ersten Buchstaben
+
+- Nutzer-Wunsch: Alle Mitarbeitenden sollen ein Ticket einfach einsprechen können. Neues Feld oben im Meldeformular, Einzelheiten in Kapitel 14. KI-Dienst nach Rückfrage: Google Gemini in der EU. Adressliste bleibt nach Rückfrage nur auf dem Gerät.
+- Vorschläge für Name und E-Mail ab dem ersten Buchstaben, jetzt auch direkt im E-Mail-Feld.
+- Fehlt beim Senden etwas, springt das Formular zum ersten fehlenden Feld.
+- Fehler behoben: Verließ man ein Formular bei laufender Spracheingabe, startete das Mikrofon immer wieder neu (`MicButton.tsx`).
+- Tests: `scripts/test-sprechfeld.mjs` (Emulator mit KI-Attrappe). Ausrollen: `SICHERHEIT_UMBAU.md`, Abschnitt 10.

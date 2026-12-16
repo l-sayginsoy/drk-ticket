@@ -173,3 +173,6 @@ exports.claudeConnector = require('./claudeConnector').claudeConnector;
 
 // Morgens an Arbeitstagen: eine Mail pro Person mit ihren überfälligen Aufträgen
 exports.ueberfaelligErinnerung = require('./ueberfaelligMail').ueberfaelligErinnerung(db, sendViaBrevo);
+
+// KI-Sprechfeld im Melder-Portal: gesprochener Satz → Vorschläge fürs Formular
+exports.portalSpracheAuswerten = require('./portalSprache').portalSpracheAuswerten(db);

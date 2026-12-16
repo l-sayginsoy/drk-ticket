@@ -190,3 +190,17 @@ Prüfen: Im privaten Fenster eine Testmeldung mit eigener Adresse anlegen → Be
 Rückfall: `git checkout 032f179 -- functions && firebase deploy --only functions:sendBrevoMail,functions:checkBrevoHealth --project drk-facility-dashboard`. Dann auch die App zurücksetzen, weil die neue App nur die Ticketnummer schickt.
 
 Im Emulator sendet die Function nie echte Mails, sondern an `127.0.0.1:5999`. Vor dem Browser-Test muss dort etwas antworten, sonst erscheint der Hinweis „Bestätigungs-Mail konnte nicht gesendet werden“.
+
+## 10. Nachtrag 16.12.2026: KI-Sprechfeld im Melder-Portal (noch nicht ausgerollt)
+
+Der Branch `portal-ki-sprechfeld` baut auf `claude-tickets` und `mail-absichern` auf. Reihenfolge:
+
+1. Einmalig in der Google Cloud Console, Projekt `drk-facility-dashboard`: die Vertex AI API (`aiplatform.googleapis.com`) aktivieren und dem Dienstkonto der Functions die Rolle „Vertex AI User“ (`roles/aiplatform.user`) geben.
+2. `firebase deploy --only functions:portalSpracheAuswerten --project drk-facility-dashboard`
+3. Danach nach `main` mergen und pushen (Hosting). Firestore-Regeln ändern sich nicht.
+
+Prüfen: Im privaten Fenster und am Handy einen Satz einsprechen, das Formular füllt sich. Die echte KI wurde lokal nie gefragt (nur Attrappe), deshalb hier mehrere echte Sätze probieren. Bleibt der Hinweis „klappt gerade nicht“ stehen, zeigt `firebase functions:log --only portalSpracheAuswerten` den Grund (403 = Schritt 1 fehlt).
+
+Rückfall: Die Function löschen reicht, das Formular bleibt dann normal benutzbar.
+
+Test: wie in Abschnitt 4 Emulatoren und Vite starten, dann `node scripts/test-sprechfeld.mjs`. Die Attrappe (Port 5998) startet das Skript selbst.

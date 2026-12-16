@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import MicButton from './MicButton';
+import Sprechfeld, { springeZuFeld, type SprachVorschlag } from './Sprechfeld';
+import { adressenZumNamen, melderVorschlaege, type BekannterMelder } from '../utils/melderVorschlaege';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { Ticket, Priority, Role, User, AppSettings, Status } from '../types';
@@ -111,31 +113,80 @@ const NewTicketForm: React.FC<{
 
     const [errors, setErrors] = useState<Record<string, string>>({});
 
-    // Autocomplete für "Gemeldet von"
-    const [reporterSuggestions, setReporterSuggestions] = useState<{reporter: string; reporter_email: string}[]>([]);
-    const [showSuggestions, setShowSuggestions] = useState(false);
-    const reporterInputRef = useRef<HTMLInputElement>(null);
+    // Vorschläge bekannter Melder dieses Geräts, ab dem ersten Buchstaben im Namens- und im E-Mail-Feld
+    const [vorschlaege, setVorschlaege] = useState<{ feld: 'name' | 'email'; liste: BekannterMelder[] } | null>(null);
 
-    const getKnownReporters = (): {reporter: string; reporter_email: string}[] => {
+    const getKnownReporters = (): BekannterMelder[] => {
         try {
-            const raw = localStorage.getItem(REPORTER_PROFILE_KEY);
-            return raw ? JSON.parse(raw) : [];
+            const list = JSON.parse(localStorage.getItem(REPORTER_PROFILE_KEY) || '[]');
+            return Array.isArray(list) ? list : [];
         } catch (e) { return []; }
     };
+    const bekannte = useMemo(getKnownReporters, []);
 
     const handleReporterInput = (value: string) => {
         // E-Mail nur über Vorschlag-Auswahl setzen – beim manuellen Tippen immer leeren
         setFormState(p => ({ ...p, reporter: value, reporter_email: '' }));
-        if (value.trim().length < 2) { setShowSuggestions(false); return; }
-        const q = value.toLowerCase();
-        const matches = getKnownReporters().filter(r => r.reporter.toLowerCase().includes(q));
-        setReporterSuggestions(matches);
-        setShowSuggestions(matches.length > 0);
+        setVorschlaege({ feld: 'name', liste: melderVorschlaege(bekannte, value, 'name') });
     };
 
-    const selectReporterSuggestion = (r: {reporter: string; reporter_email: string}) => {
-        setFormState(p => ({ ...p, reporter: r.reporter, reporter_email: r.reporter_email }));
-        setShowSuggestions(false);
+    const handleEmailInput = (value: string) => {
+        setFormState(p => ({ ...p, reporter_email: value }));
+        setVorschlaege({ feld: 'email', liste: melderVorschlaege(bekannte, value, 'email') });
+    };
+
+    const selectReporterSuggestion = (r: BekannterMelder) => {
+        // Im E-Mail-Feld bleibt ein schon eingetragener Name stehen
+        const nurEmail = vorschlaege?.feld === 'email';
+        setFormState(p => ({ ...p, reporter: nurEmail && p.reporter.trim() ? p.reporter : r.reporter, reporter_email: r.reporter_email }));
+        setVorschlaege(null);
+    };
+
+    const vorschlagListe = (feld: 'name' | 'email') => vorschlaege?.feld === feld && vorschlaege.liste.length > 0 && (
+        <ul className="melder-vorschlaege">
+            {vorschlaege.liste.map(r => (
+                // onMouseDown statt onClick: kommt vor dem onBlur, das die Liste schließt
+                <li key={`${r.reporter}|${r.reporter_email}`} onMouseDown={() => selectReporterSuggestion(r)}>
+                    <div className="mv-name">{r.reporter}</div>
+                    <div className="mv-mail">{r.reporter_email}</div>
+                </li>
+            ))}
+        </ul>
+    );
+    const schliesseVorschlaege = () => setTimeout(() => setVorschlaege(null), 200);
+
+    // Adresse zum eingetragenen Namen: nur anbieten, nie selbst eintragen
+    const passendeAdressen = formState.reporter_email.trim() ? [] : adressenZumNamen(bekannte, formState.reporter);
+
+    const [spracheLaeuft, setSpracheLaeuft] = useState(false);
+
+    // Was das Sprechfeld zuletzt eingetragen hat. Nur das darf es ersetzen, von Hand Eingetragenes bleibt stehen.
+    const ausSprache = useRef({ reporter: '', area: '', location: '', title: '', description: '' });
+
+    /** KI-Vorschlag ins Formular. Leere Felder der KI ändern nichts. Die E-Mail-Adresse setzt die KI nie. */
+    const uebernehmeSprache = (v: SprachVorschlag) => {
+        const alt = ausSprache.current;
+        const neu = { reporter: v.name, area: locations.includes(v.standort) ? v.standort : '', location: v.stelle, title: v.betreff, description: v.beschreibung };
+        const felder = Object.keys(neu) as (keyof typeof neu)[];
+        ausSprache.current = { ...alt, ...Object.fromEntries(felder.filter(k => neu[k]).map(k => [k, neu[k]])) };
+        setErrors({});
+        setFormState(p => {
+            const n = { ...p };
+            felder.forEach(k => { if (neu[k] && (!p[k].trim() || p[k] === alt[k])) n[k] = neu[k]; });
+            if (n.reporter !== p.reporter && p.reporter.trim()) n.reporter_email = ''; // andere Person → alte Adresse passt nicht mehr
+            return n;
+        });
+    };
+
+    /** KI ausgefallen: gesprochener Text kommt in die Beschreibung, Getipptes bleibt stehen. */
+    const uebernehmeNurText = (text: string) => {
+        const alt = ausSprache.current.description;
+        ausSprache.current = { ...ausSprache.current, description: text };
+        setFormState(p => ({
+            ...p,
+            description: !p.description.trim() || p.description === alt ? text
+                : p.description.includes(text) ? p.description : `${p.description.trim()}\n${text}`,
+        }));
     };
 
     const fileInputRef = useRef<HTMLInputElement>(null);
@@ -159,6 +210,8 @@ const NewTicketForm: React.FC<{
         if (!formState.reporter_email?.trim()) newErrors.reporter_email = 'E-Mail-Adresse ist ein Pflichtfeld.';
         else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formState.reporter_email.trim())) newErrors.reporter_email = 'Bitte eine gültige E-Mail-Adresse eingeben.';
         setErrors(newErrors);
+        const erstes = ['area', 'location', 'title', 'description', 'reporter', 'reporter_email'].find(k => newErrors[k]);
+        if (erstes) springeZuFeld(`feld-${erstes}`);
         return Object.keys(newErrors).length === 0;
     };
 
@@ -191,7 +244,7 @@ const NewTicketForm: React.FC<{
 
     const [saving, setSaving] = useState(false);
     const handleSubmit = async () => {
-        if (saving) return;
+        if (saving || spracheLaeuft) return;
         if (!validate()) return;
         const formattedWunschTermin = formState.wunschTermin
             ? formState.wunschTermin.split('-').reverse().join('.')
@@ -232,12 +285,25 @@ const NewTicketForm: React.FC<{
                 <div className="header-spacer-small" />
             </div>
             <div className="portal-form">
+                <Sprechfeld
+                    onVorschlag={uebernehmeSprache}
+                    onAusfall={uebernehmeNurText}
+                    onBusy={setSpracheLaeuft}
+                    angaben={[
+                        { label: 'Name', wert: formState.reporter, feldId: 'feld-reporter' },
+                        { label: 'Standort', wert: formState.area, feldId: 'feld-area' },
+                        { label: 'Raum / Bereich', wert: formState.location, feldId: 'feld-location' },
+                        { label: 'Betreff', wert: formState.title, feldId: 'feld-title' },
+                        { label: 'Beschreibung', wert: formState.description, feldId: 'feld-description' },
+                        { label: 'E-Mail', wert: formState.reporter_email, feldId: 'feld-reporter_email' },
+                    ]}
+                />
                 <p style={{ margin: '0 0 1rem', fontSize: '0.95rem', color: 'var(--text-secondary)', textAlign: 'center' }}>
                     Bitte wählen Sie den betroffenen Standort
                 </p>
                 <div className="form-group">
                     <label>Standort*</label>
-                    <select value={formState.area} onChange={e => setFormState(p => ({...p, area: e.target.value}))}>
+                    <select id="feld-area" value={formState.area} onChange={e => setFormState(p => ({...p, area: e.target.value}))}>
                         <option value="" disabled>Bitte wählen...</option>
                         {locations.map(a => <option key={a} value={a}>{a}</option>)}
                     </select>
@@ -245,12 +311,12 @@ const NewTicketForm: React.FC<{
                 </div>
                  <div className="form-group">
                     <label>Raum / Bereich*</label>
-                    <input type="text" placeholder="z.B. Zimmer 100" value={formState.location} onChange={e => setFormState(p => ({...p, location: e.target.value}))} />
+                    <input id="feld-location" type="text" placeholder="z.B. Zimmer 100" value={formState.location} onChange={e => setFormState(p => ({...p, location: e.target.value}))} />
                     {errors.location && <span className="error-text">{errors.location}</span>}
                 </div>
                 <div className="form-group">
                     <label>Betreff*</label>
-                    <input type="text" placeholder="Worum geht es?" value={formState.title} onChange={e => setFormState(p => ({...p, title: e.target.value}))} />
+                    <input id="feld-title" type="text" placeholder="Worum geht es?" value={formState.title} onChange={e => setFormState(p => ({...p, title: e.target.value}))} />
                     {errors.title && <span className="error-text">{errors.title}</span>}
                 </div>
                 <div className="form-group">
@@ -258,7 +324,7 @@ const NewTicketForm: React.FC<{
                       Beschreibung*
                       <MicButton value={formState.description} onChange={v => setFormState(p => ({ ...p, description: v }))} title="Per Sprache eingeben" />
                     </label>
-                    <textarea placeholder="Bitte so genau wie möglich beschreiben." rows={5} value={formState.description} onChange={e => setFormState(p => ({...p, description: e.target.value}))}></textarea>
+                    <textarea id="feld-description" placeholder="Bitte so genau wie möglich beschreiben." rows={5} value={formState.description} onChange={e => setFormState(p => ({...p, description: e.target.value}))}></textarea>
                     {errors.description && <span className="error-text">{errors.description}</span>}
                 </div>
                  {appSettings.ticketCategories && appSettings.ticketCategories.length > 0 && (
@@ -300,44 +366,43 @@ const NewTicketForm: React.FC<{
                 <div className="form-group" style={{ position: 'relative' }}>
                     <label>Gemeldet von*</label>
                     <input
-                        ref={reporterInputRef}
+                        id="feld-reporter"
                         type="text"
                         placeholder="Vor- und Nachname"
                         value={formState.reporter}
                         onChange={e => handleReporterInput(e.target.value)}
-                        onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
+                        onBlur={schliesseVorschlaege}
                         autoComplete="off"
                         autoCorrect="off"
                         autoCapitalize="off"
                     />
-                    {showSuggestions && (
-                        <ul style={{
-                            position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 100,
-                            background: '#fff', border: '1px solid #e5e7eb', borderRadius: '12px',
-                            boxShadow: '0 8px 24px rgba(0,0,0,0.12)', margin: '4px 0 0', padding: '6px',
-                            listStyle: 'none', maxHeight: '200px', overflowY: 'auto'
-                        }}>
-                            {reporterSuggestions.map((r, i) => (
-                                <li key={i} onMouseDown={() => selectReporterSuggestion(r)} style={{
-                                    padding: '10px 14px', borderRadius: '8px', cursor: 'pointer',
-                                    fontSize: '0.95rem'
-                                }}
-                                onMouseEnter={e => (e.currentTarget.style.background = '#f3f4f6')}
-                                onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}>
-                                    <div style={{ fontWeight: 600, color: '#1f2937' }}>{r.reporter}</div>
-                                    <div style={{ fontSize: '0.8rem', color: '#6b7280' }}>{r.reporter_email}</div>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
+                    {vorschlagListe('name')}
                     {errors.reporter && <span className="error-text">{errors.reporter}</span>}
                 </div>
-                <div className="form-group">
+                <div className="form-group" style={{ position: 'relative' }}>
                     <label>E-Mail-Adresse*</label>
                     <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '0 0 0.5rem' }}>
                         Für automatische Statusupdates zu Ihrer Meldung.
                     </p>
-                    <input type="email" placeholder="ihre.adresse@beispiel.de" value={formState.reporter_email || ''} onChange={e => setFormState(p => ({...p, reporter_email: e.target.value}))} />
+                    <input
+                        id="feld-reporter_email"
+                        type="email"
+                        placeholder="ihre.adresse@beispiel.de"
+                        value={formState.reporter_email}
+                        onChange={e => handleEmailInput(e.target.value)}
+                        onBlur={schliesseVorschlaege}
+                        // Eigene Vorschläge nicht mit denen des Browsers überlagern
+                        autoComplete={bekannte.length ? 'off' : 'email'}
+                        autoCorrect="off"
+                        autoCapitalize="off"
+                    />
+                    {vorschlagListe('email')}
+                    {!vorschlaege?.liste.length && passendeAdressen.map(r => (
+                        <button type="button" key={r.reporter_email} className="adresse-uebernehmen"
+                            onClick={() => setFormState(p => ({ ...p, reporter_email: r.reporter_email }))}>
+                            <b>{r.reporter_email}</b> übernehmen
+                        </button>
+                    ))}
                     {errors.reporter_email && <span className="error-text">{errors.reporter_email}</span>}
                 </div>
                  <div className="form-group">
@@ -374,7 +439,7 @@ const NewTicketForm: React.FC<{
                     </div>
                 </div>
                 <div className="portal-actions">
-                    <button className="portal-btn btn-primary" onClick={handleSubmit} disabled={saving} style={{ whiteSpace: 'nowrap' }}>Meldung senden</button>
+                    <button className="portal-btn btn-primary" onClick={handleSubmit} disabled={saving || spracheLaeuft} style={{ whiteSpace: 'nowrap' }}>Meldung senden</button>
                 </div>
             </div>
         </>
@@ -1033,6 +1098,29 @@ const Portal: React.FC<PortalProps> = ({ appSettings, onLogin, locations, onAddT
                 .portal-date-wrapper {
                     transition: all 0.2s;
                 }
+
+                /* KI-Sprechfeld */
+                .sprechfeld { display: flex; flex-direction: column; gap: 0.6rem; padding: 1rem; border: 1px solid var(--border); border-radius: 12px; }
+                .sprechfeld label { font-size: 1.05rem; font-weight: 700; color: #1f2937; text-align: center; }
+                .sprechfeld p { margin: 0; text-align: center; }
+                .sprechfeld-info { font-size: 0.9rem; color: var(--text-secondary); }
+                .sprechfeld-klein { font-size: 0.75rem; color: var(--text-muted); }
+                .mic-gross { min-height: 60px; font-size: 1.1rem; }
+                .mic-gross.aktiv { animation: mic-gross-puls 1.4s ease-in-out infinite; }
+                @keyframes mic-gross-puls { 0%,100% { box-shadow: 0 0 0 0 rgba(179,0,12,0.45); } 50% { box-shadow: 0 0 0 9px rgba(179,0,12,0); } }
+                .sprechfeld-liste { display: flex; flex-direction: column; }
+                .sprechfeld-liste button { display: flex; gap: 0.75rem; padding: 0.55rem 0.25rem; background: none; border: none; border-bottom: 1px solid var(--bg-tertiary); font: inherit; font-size: 0.9rem; text-align: left; cursor: pointer; color: var(--text-primary); }
+                .sprechfeld-liste span { flex: 0 0 7.2rem; color: var(--text-muted); }
+                .sprechfeld-liste b { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+                .sprechfeld-liste .fehlt { color: var(--accent-danger); }
+
+                /* Vorschläge bekannter Melder */
+                .melder-vorschlaege { position: absolute; top: 100%; left: 0; right: 0; z-index: 100; background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.12); margin: 4px 0 0; padding: 6px; list-style: none; max-height: 200px; overflow-y: auto; }
+                .melder-vorschlaege li { padding: 10px 14px; border-radius: 8px; cursor: pointer; font-size: 0.95rem; }
+                .melder-vorschlaege li:hover { background: #f3f4f6; }
+                .mv-name { font-weight: 600; color: #1f2937; }
+                .mv-mail { font-size: 0.8rem; color: #6b7280; }
+                .adresse-uebernehmen { padding: 0.75rem 1rem; border-radius: 12px; border: 1px solid var(--border); background: #fff; font: inherit; font-size: 0.9rem; color: var(--text-primary); cursor: pointer; text-align: left; overflow-wrap: anywhere; }
 
                 .error-text { color: var(--accent-danger); font-size: 0.85rem; margin-top: 0.25rem; }
                 .info-text { font-size: 0.85rem; padding: 0.5rem; border-radius: 6px; margin-top: 0.5rem; }
