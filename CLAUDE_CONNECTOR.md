@@ -1,6 +1,6 @@
 # Tickets per Sprache aus Claude + Überfällig-Warnung
 
-Stand 16.12.2026. Gebaut und im Emulator getestet, **noch nicht ausgerollt**.
+Stand 16.12.2026. Seit 16.12.2026 **live** (Schritte 1 bis 3 erledigt, Schritt 4 macht Levent in Claude).
 
 ## Was geht
 

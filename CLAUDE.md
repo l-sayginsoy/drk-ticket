@@ -35,7 +35,7 @@ Serienaufträge (Routinen) · Brevo-E-Mails · Stale-Erinnerungen · **Interner 
 
 ## Zuletzt abgeschlossen
 
-### Session 16.12.2026 – Tickets per Sprache aus Claude + Überfällig-Warnung (Branch `claude-tickets`, noch nicht ausgerollt)
+### Session 16.12.2026 – Tickets per Sprache aus Claude + Überfällig-Warnung (live)
 - Claude-Connector `functions/claudeConnector.js`: nur lesen und neu anlegen. Details und Ausrollen: [CLAUDE_CONNECTOR.md](CLAUDE_CONNECTOR.md).
 - Zuweisung/Kategorie/Werktage gibt es doppelt: `App.tsx` UND `functions/ticketLogik.js`. Immer beide ändern, `scripts/test-claude.mjs` vergleicht.
 - Überfällig: roter Block für Techniker/Hauswirtschaft (`components/OverdueWarning.tsx`) und werktags 7 Uhr höchstens eine Mail pro Person (`functions/ueberfaelligMail.js`, nur ans Team). Die Stale-Erinnerung lässt Überfällige deshalb aus.
